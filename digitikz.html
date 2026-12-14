@@ -151,7 +151,7 @@ pll  PLL0 at (0,-2)
 block ALU at (8,1) "ALU" in:a,b,>clk out:y top:op bot:flag size 3x2
 mux2 MX1 at (6,0) [rot=90]                % turn 90° counter-clockwise (also 180, 270); add mirror to flip left-right
 dff  FF9 at (9,0) [mirror]                % data flows right-to-left; text stays upright</pre>
-  Block ports are listed per side; a leading <code>&gt;</code> marks a clock input (draws the triangle). Ranges make wide blocks short to write:
+  Block ports are listed per side; a leading <code>&gt;</code> marks a clock input (draws the triangle), and a leading <code>~</code> draws a bar over the name for an active-low pin. <code>~rst</code> is still wired as <code>.rst</code>, and the two work together, as in <code>&gt;~clk</code>. Ranges make wide blocks short to write:
 <pre>block CORE at (0,0) "core" in:>clk,addr[0:31],wdata[31:0] out:rdata[31:0] top:irq[0:7]
 wire CPU.rdata[*] -> CORE.wdata[*]       % every port named rdata&lt;n&gt;, one wire each, matched in order
 wire CPU.d[0:7] -> CORE.addr[8:15]       % any equal-length ranges</pre>
@@ -381,12 +381,14 @@ function blockShape(it) {
   const W = it.w || Math.max(2, need.w);
   const prims = [rect(-W / 2, -H / 2, W / 2, H / 2)], ports = {};
   const off = (n, i) => ((n - 1) / 2 - i) * 0.5;
-  Lp.forEach((p, i) => { const y = off(Lp.length, i); ports[p.n] = { x: -W / 2, y, dir: 'l' }; if (p.clk) prims.push(clkL(-W / 2, y)); prims.push(txt(p.n, -W / 2 + (p.clk ? 0.27 : 0.1), y, 'w')); });
-  Rp.forEach((p, i) => { const y = off(Rp.length, i); ports[p.n] = { x: W / 2, y, dir: 'r' }; if (p.clk) prims.push(clkR(W / 2, y)); prims.push(txt(p.n, W / 2 - (p.clk ? 0.27 : 0.1), y, 'e')); });
+  // port name text; bar = drawn with an overline (active low)
+  const pt = (p, x, y, a) => p.bar ? { ...txt(p.n, x, y, a), bar: true } : txt(p.n, x, y, a);
+  Lp.forEach((p, i) => { const y = off(Lp.length, i); ports[p.n] = { x: -W / 2, y, dir: 'l' }; if (p.clk) prims.push(clkL(-W / 2, y)); prims.push(pt(p, -W / 2 + (p.clk ? 0.27 : 0.1), y, 'w')); });
+  Rp.forEach((p, i) => { const y = off(Rp.length, i); ports[p.n] = { x: W / 2, y, dir: 'r' }; if (p.clk) prims.push(clkR(W / 2, y)); prims.push(pt(p, W / 2 - (p.clk ? 0.27 : 0.1), y, 'e')); });
   // Vertical names read bottom-to-top: top names end at the top edge, bottom names start at the bottom edge.
   const vT = vertNames(Tp), vB = vertNames(Bp);
-  Tp.forEach((p, i) => { const x = -off(Tp.length, i); ports[p.n] = { x, y: H / 2, dir: 't' }; prims.push(vT ? { ...txt(p.n, x, H / 2 - 0.08, 'e'), rot: 90 } : txt(p.n, x, H / 2 - 0.08, 'n')); });
-  Bp.forEach((p, i) => { const x = -off(Bp.length, i); ports[p.n] = { x, y: -H / 2, dir: 'b' }; prims.push(vB ? { ...txt(p.n, x, -H / 2 + 0.08, 'w'), rot: 90 } : txt(p.n, x, -H / 2 + 0.08, 's')); });
+  Tp.forEach((p, i) => { const x = -off(Tp.length, i); ports[p.n] = { x, y: H / 2, dir: 't' }; prims.push(vT ? { ...pt(p, x, H / 2 - 0.08, 'e'), rot: 90 } : pt(p, x, H / 2 - 0.08, 'n')); });
+  Bp.forEach((p, i) => { const x = -off(Bp.length, i); ports[p.n] = { x, y: -H / 2, dir: 'b' }; prims.push(vB ? { ...pt(p, x, -H / 2 + 0.08, 'w'), rot: 90 } : pt(p, x, -H / 2 + 0.08, 's')); });
   prims.push(lbl(0, 0, 'c', 'n'));
   return { prims, ports, box: [-W / 2, -H / 2, W / 2, H / 2], W, H };
 }
@@ -576,15 +578,16 @@ function parseStmt(tk) {
         if (m) {
           // Ports: a,b,>clk  and ranges  d[0:63] -> d0..d63  (d[7:0] counts down; >ck[0:3] = 4 clock ports)
           it[m[1]] = m[2].split(',').filter(Boolean).flatMap(p => {
-            const clk = p[0] === '>', n = clk ? p.slice(1) : p, r = /^([A-Za-z_]\w*)\[(\d+):(\d+)\]$/.exec(n);
+            // a leading ~ draws the name with a bar (active low); ~rst is still wired as .rst
+            const pre = /^[>~]*/.exec(p)[0], clk = pre.includes('>'), bar = pre.includes('~'), n = p.slice(pre.length), r = /^([A-Za-z_]\w*)\[(\d+):(\d+)\]$/.exec(n);
             if (r) {
               const a = +r[2], b = +r[3], out = [];
               if (Math.abs(a - b) > 1023) throw Error(`port range ${n} is too long (max 1024)`);
-              for (let i = a; a <= b ? i <= b : i >= b; i += a <= b ? 1 : -1) out.push({ n: r[1] + i, clk });
+              for (let i = a; a <= b ? i <= b : i >= b; i += a <= b ? 1 : -1) out.push({ n: r[1] + i, clk, bar });
               return out;
             }
             if (!ID_RE.test(n)) throw Error(`bad port name "${p}" (use a name, or a range like d[0:7])`);
-            return [{ n, clk }];
+            return [{ n, clk, bar }];
           });
           continue;
         }
@@ -1054,7 +1057,8 @@ function primTikz(p, labelTex, st) {
   if (p.circle) return `\\draw[dtz part${partStyle(st, true)}] ${P2(p.circle[0], p.circle[1])} circle[radius=${fmt(p.circle[2])}];`;
   const style = p.sz === 'n' ? 'dtz lbl' : 'dtz txt', a = (p.a === 'c' ? '' : `, anchor=${ANCH[p.a]}`) + (p.rot ? `, rotate=${p.rot}` : '');
   if (p.label) return `\\node[${style}${a}] at ${P2(p.at[0], p.at[1])} {${labelTex}};`;
-  return `\\node[${style}${a}] at ${P2(p.at[0], p.at[1])} {${texEsc(p.text)}};`;
+  const t = p.bar ? `$\\overline{\\mbox{${texEsc(p.text)}}}$` : texEsc(p.text);
+  return `\\node[${style}${a}] at ${P2(p.at[0], p.at[1])} {${t}};`;
 }
 // All default colours go through dtzfg (ink), dtzbg (paper) and dtzmute (regions),
 // so [dtz dark] on a tikzpicture turns the whole drawing dark.
@@ -1149,7 +1153,7 @@ function primsSVG(prims, label, st = {}) {
     } else if (p.circle) o += `<circle cx="${fmt(p.circle[0] * S)}" cy="${fmt(-p.circle[1] * S)}" r="${fmt(p.circle[2] * S)}" fill="${fill}"${fo} stroke="${edge}" stroke-width="1.4"/>`;
     else {
       const s = p.label ? label : p.text;
-      if (s) o += svgText(s, p.at[0] * S, -p.at[1] * S, p.a, p.sz, p.rot ? `transform="rotate(${-p.rot} ${fmt(p.at[0] * S)} ${fmt(-p.at[1] * S)})"` : '');
+      if (s) o += svgText(s, p.at[0] * S, -p.at[1] * S, p.a, p.sz, (p.rot ? `transform="rotate(${-p.rot} ${fmt(p.at[0] * S)} ${fmt(-p.at[1] * S)})"` : '') + (p.bar ? ' text-decoration="overline"' : ''));
     }
   }
   return o;
