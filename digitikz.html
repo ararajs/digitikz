@@ -177,7 +177,7 @@ wire a.y -> b.a [route=-|, dashed, red, ->]
 wire x.q -> y.d "net" [label=end]       % pin the net name to the start, mid or end segment
 wire FF0.q -> FF1.d, FF2.d, G0.a        % fanout: one driver, several loads (shared trunk + dots)
 wire FF0.q -> FF1.d [x=2.5]             % shift the vertical trunk to x=2.5 (y= for horizontal ones)</pre>
-  <code>route</code> can be <code>--</code>, <code>-|</code> or <code>|-</code>. Anything else in the brackets goes straight to TikZ (<code>dashed</code>, <code>red</code>, <code>-&gt;</code>, …). Single-port parts (<code>in</code>, <code>out</code>, <code>vdd</code>, <code>gnd</code>) can be named without a port.
+  <code>route</code> can be <code>--</code>, <code>-|</code> or <code>|-</code>. Anything else in the brackets goes straight to TikZ (<code>dashed</code>, <code>red</code>, <code>-&gt;</code>, …). Single-port parts (<code>in</code>, <code>out</code>, <code>pad</code>, <code>vdd</code>, <code>gnd</code>) can be named without a port. A <code>pad</code> is a crossed box for a bond pad that can be an input, an output or both; its pin faces right, so add <code>[mirror]</code> for a pad on the right edge.
   <h4>Annotations</h4>
 <pre>region "clk_core domain" (2,-2) (10,3)
 text "note" at (5,4)
@@ -337,6 +337,11 @@ def('pll', { prefix: 'PLL', def: 'PLL', box: [-0.75, -0.6, 0.75, 0.6], ports: { 
     lbl(0, -0.65, 'n', 's')] });
 def('ldo', { prefix: 'LDO', box: [-0.6, -0.9, 0.6, 0.8], ports: { vin: [0, 0.8, 't'], en: [-0.6, 0, 'l'], vout: [0.6, 0, 'r'] },
   prims: [rect(-0.6, -0.5, 0.6, 0.5), txt('LDO', 0, 0, 'c', 'n'), ln(0, 0.5, 0, 0.8), ln(-0.2, 0.8, 0.2, 0.8), ln(0, -0.5, 0, -0.75), ...ground(0, -0.75), lbl(0.65, 0.55, 'sw', 's')] });
+// Switching regulator: same pins as the LDO, with an inductor coil inside.
+def('dcdc', { prefix: 'DCDC', box: [-0.75, -0.9, 0.75, 0.8], ports: { vin: [0, 0.8, 't'], en: [-0.75, 0, 'l'], vout: [0.75, 0, 'r'] },
+  prims: [rect(-0.75, -0.5, 0.75, 0.5),
+    path(M(-0.36, 0.05), C(-0.36, 0.31, -0.12, 0.31, -0.12, 0.05), C(-0.12, 0.31, 0.12, 0.31, 0.12, 0.05), C(0.12, 0.31, 0.36, 0.31, 0.36, 0.05)),
+    txt('DC/DC', 0, -0.22, 'c'), ln(0, 0.5, 0, 0.8), ln(-0.2, 0.8, 0.2, 0.8), ln(0, -0.5, 0, -0.75), ...ground(0, -0.75), lbl(0.8, 0.55, 'sw', 's')] });
 def('vdd', { prefix: 'VDD', def: 'VDD', box: [-0.2, 0, 0.2, 0.3], ports: { p: [0, 0, 'b'] },
   prims: [ln(0, 0, 0, 0.25), ln(-0.2, 0.25, 0.2, 0.25), lbl(0, 0.3, 's', 's')] });
 def('gnd', { prefix: 'GND', box: [-0.2, -0.35, 0.2, 0], ports: { p: [0, 0, 't'] },
@@ -347,6 +352,9 @@ def('in', { prefix: 'in', pic: 'inpin', box: [-0.6, -0.15, 0, 0.15], ports: { p:
   prims: [path(M(-0.6, 0.15), L(-0.15, 0.15), L(0, 0), L(-0.15, -0.15), L(-0.6, -0.15), Z), lbl(-0.65, 0, 'e', 's')] });
 def('out', { prefix: 'out', pic: 'outpin', box: [0, -0.15, 0.6, 0.15], ports: { p: [0, 0, 'l'] },
   prims: [path(M(0, 0.15), L(0.45, 0.15), L(0.6, 0), L(0.45, -0.15), L(0, -0.15), Z), lbl(0.65, 0, 'w', 's')] });
+// Bond pad (input, output or both): a crossed box. The pin faces right; [mirror] for pads on the right edge.
+def('pad', { prefix: 'PAD', pic: 'pad', box: [-0.35, -0.175, 0, 0.175], ports: { p: [0, 0, 'r'] },
+  prims: [rect(-0.35, -0.175, 0, 0.175), ln(-0.35, -0.175, 0, 0.175), ln(-0.35, 0.175, 0, -0.175), lbl(-0.4, 0, 'e', 's')] });
 
 /* ---------- generic block ---------- */
 // Rough TeX text width in cm: \scriptsize ('s') for port names, \small ('n') for labels.
@@ -433,7 +441,8 @@ function stackShape(it) {
     txt(`$\\times$${it.stack}`, bx2 + 2 * D + 0.05, by1 + 2 * D, 'sw')];
   return { prims, ports: base.ports, box: [bx1, by1, bx2 + 2 * D, by2 + 2 * D], W: base.W, H: base.H };
 }
-const labelOf = it => it.label != null ? it.label : (it.type === 'in' || it.type === 'out' || it.type === 'block') ? it.id : SH[it.type].def;
+const NAMED = new Set(['in', 'out', 'pad', 'block']);   // parts labelled with their own name by default
+const labelOf = it => it.label != null ? it.label : NAMED.has(it.type) ? it.id : SH[it.type].def;
 
 /* =====================================================================
    Parser
@@ -804,6 +813,9 @@ function computeRoutes(model) {
   for (const g of spines.values()) {
     if (g.length < 2) continue;
     const P = g[0].ends[0], boxes = g.map(w => absBox(model.ids.get(w.ends[1].id)));
+    // Driver already level with or beyond the taps (above every top-port load, below every
+    // bottom one): run straight across at its own height and drop in, no spine and no jog.
+    if (g.every(w => w.opts.x == null && (w.ends[1].dir === 't' ? P.y >= Math.max(...boxes.map(b => b[3])) + 0.4 - 1e-6 : P.y <= Math.min(...boxes.map(b => b[1])) - 0.4 + 1e-6))) continue;
     const minL = Math.min(...boxes.map(b => b[0])), maxR = Math.max(...boxes.map(b => b[2]));
     const xo = g.map(w => w.opts.x).find(v => v != null);
     let sx;
@@ -824,9 +836,100 @@ function computeRoutes(model) {
     }
     out.push({ w, pts, tk, trunk });
   }
+  avoidParts(model, out);
   autoDots.push(...netDots(out));
   placeLabels(model, out);
   return { wires: out, autoDots };
+}
+// First part a polyline runs through (or within CLEAR of), skipping the
+// segment that enters or leaves a part through its own port.
+function routeHit(w, pts, boxes) {
+  const E0 = w.ends[0], E1 = w.ends[w.ends.length - 1], ends = new Set(w.ends.map(e => e.id).filter(Boolean));
+  const outward = (E, from, to) => { const v = D2V[E.dir]; return v && ((to[0] - from[0]) * v[0] + (to[1] - from[1]) * v[1]) > 1e-6; };
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    for (const { it, box } of boxes) {
+      if (i === 1 && E0.id === it.id && outward(E0, a, b)) continue;
+      if (i === pts.length - 1 && E1.id === it.id && outward(E1, b, a)) continue;
+      if (hits(a, b, box, ends.has(it.id) ? -0.02 : CLEAR - 1e-6)) return it;
+    }
+  }
+  return null;
+}
+// Wires never pass through (or behind) a part unless the user pinned the path
+// (route=, x=, y= or waypoints). An auto route that would is redrawn around the
+// parts by a shortest orthogonal search on the 0.25 grid that keeps CLEAR from
+// every part, prefers few bends, and avoids running along other nets' wires.
+function avoidParts(model, out) {
+  const boxes = model.items.filter(i => i.kind === 'part').map(it => ({ it, box: absBox(it) }));
+  for (const r of out) {
+    const w = r.w, E = w.ends;
+    if (E.length !== 2 || w.opts.route || w.opts.x != null || w.opts.y != null) continue;
+    if (!routeHit(w, r.pts, boxes)) continue;
+    const net = E[0].key || 'line' + w.line;
+    const others = out.filter(o => o !== r && (o.w.ends[0].key || 'line' + o.w.line) !== net);
+    const pts = detour(E[0], E[1], boxes, others);
+    if (!pts || routeHit(w, pts, boxes)) continue;     // no clean way round: keep it (the layout check says so)
+    r.pts = pts; r.trunk = null;
+    r.tk = E[0].tikz + pts.slice(1, -1).map(p => ` -- ${P2(p[0], p[1])}`).join('') + ` -- ${E[1].tikz}`;
+  }
+}
+function detour(P, Q, boxes, others) {
+  const st = (E, k) => { const v = D2V[E.dir] || [0, 0]; return [E.x + v[0] * k, E.y + v[1] * k]; };
+  const A = st(P, GRID), B = st(Q, GRID);
+  // Grid lines: the 0.25 grid around everything involved, plus the stub points' own lines.
+  let x1 = Math.min(A[0], B[0]), x2 = Math.max(A[0], B[0]), y1 = Math.min(A[1], B[1]), y2 = Math.max(A[1], B[1]);
+  for (const { box } of boxes) if (box[2] > x1 - 3 && box[0] < x2 + 3 && box[3] > y1 - 3 && box[1] < y2 + 3) { x1 = Math.min(x1, box[0]); x2 = Math.max(x2, box[2]); y1 = Math.min(y1, box[1]); y2 = Math.max(y2, box[3]); }
+  const lines = (lo, hi, extra) => { const s = new Set(extra.map(v => +v.toFixed(4))); for (let v = snap(lo - 1); v <= hi + 1 + 1e-9; v += GRID) s.add(+v.toFixed(4)); return [...s].sort((a, b) => a - b); };
+  const xs = lines(x1, x2, [A[0], B[0]]), ys = lines(y1, y2, [A[1], B[1]]), nx = xs.length, ny = ys.length;
+  if (nx * ny > 60000) return null;
+  const blocked = new Uint8Array(nx * ny);
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++)
+    for (const { box } of boxes) if (xs[i] > box[0] - CLEAR && xs[i] < box[2] + CLEAR && ys[j] > box[1] - CLEAR && ys[j] < box[3] + CLEAR) { blocked[i * ny + j] = 1; break; }
+  // Other nets' wires: moving along them costs extra (crossing them is free).
+  const busyH = new Set(), busyV = new Set(), xi = new Map(xs.map((v, i) => [v, i])), yi = new Map(ys.map((v, j) => [v, j]));
+  for (const o of others) for (let k = 1; k < o.pts.length; k++) {
+    const a = o.pts[k - 1], b = o.pts[k];
+    if (Math.abs(a[1] - b[1]) < 1e-6 && yi.has(+a[1].toFixed(4))) { const j = yi.get(+a[1].toFixed(4)); xs.forEach((x, i) => { if (x >= Math.min(a[0], b[0]) - 1e-6 && x <= Math.max(a[0], b[0]) + 1e-6) busyH.add(i * ny + j); }); }
+    else if (Math.abs(a[0] - b[0]) < 1e-6 && xi.has(+a[0].toFixed(4))) { const i = xi.get(+a[0].toFixed(4)); ys.forEach((y, j) => { if (y >= Math.min(a[1], b[1]) - 1e-6 && y <= Math.max(a[1], b[1]) + 1e-6) busyV.add(i * ny + j); }); }
+  }
+  const s0 = xi.get(+A[0].toFixed(4)) * ny + yi.get(+A[1].toFixed(4)), goal = xi.get(+B[0].toFixed(4)) * ny + yi.get(+B[1].toFixed(4));
+  blocked[s0] = 0; blocked[goal] = 0;
+  // Dijkstra over (node, heading); heading 0..3 = +x, -x, +y, -y. A bend costs 1.5 units of length.
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]], BEND = 1.5, BUSY = 2;
+  const hd = E => ({ r: 0, l: 1, t: 2, b: 3 })[E.dir];
+  const h0 = hd(P) ?? -1, hEnd = Q.dir in D2V ? [1, 0, 3, 2][hd(Q)] : -1;   // last move heads into Q's port
+  const dist = new Float64Array(nx * ny * 4).fill(Infinity), prev = new Int32Array(nx * ny * 4).fill(-1), heap = [];
+  const push = (d, s) => { heap.push([d, s]); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  for (let h = 0; h < 4; h++) { const s = s0 * 4 + h, d = h0 < 0 || h === h0 ? 0 : BEND; dist[s] = d; push(d, s); }
+  let best = -1;
+  while (heap.length) {
+    const [d, s] = pop(); if (d > dist[s]) continue;
+    const n = s >> 2, h = s & 3;
+    if (n === goal && (hEnd < 0 || h === hEnd)) { best = s; break; }
+    const i = Math.floor(n / ny), j = n % ny;
+    for (let k = 0; k < 4; k++) {
+      const ii = i + DIRS[k][0], jj = j + DIRS[k][1];
+      if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue;
+      const m = ii * ny + jj; if (blocked[m]) continue;
+      const len = Math.abs(xs[ii] - xs[i]) + Math.abs(ys[jj] - ys[j]);
+      const busy = k < 2 ? busyH.has(n) && busyH.has(m) : busyV.has(n) && busyV.has(m);
+      const nd = d + len + (k === h ? 0 : BEND) + (busy ? BUSY * len : 0), t = m * 4 + k;
+      if (nd < dist[t]) { dist[t] = nd; prev[t] = s; push(nd, t); }
+    }
+  }
+  if (best < 0) return null;
+  const path = [];
+  for (let s = best; s >= 0; s = prev[s]) { const n = s >> 2; path.push([xs[Math.floor(n / ny)], ys[n % ny]]); if (prev[s] < 0) break; }
+  path.reverse();
+  const all = [[P.x, P.y], ...path, [Q.x, Q.y]], pts = [];
+  for (const p of all) {
+    if (pts.length && Math.abs(pts[pts.length - 1][0] - p[0]) < 1e-6 && Math.abs(pts[pts.length - 1][1] - p[1]) < 1e-6) continue;
+    if (pts.length >= 2) { const a = pts[pts.length - 2], b = pts[pts.length - 1]; if ((Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(b[0] - p[0]) < 1e-6) || (Math.abs(a[1] - b[1]) < 1e-6 && Math.abs(b[1] - p[1]) < 1e-6)) pts.pop(); }
+    pts.push(p);
+  }
+  return pts;
 }
 // Junction dots: wherever 3+ directions of the same net meet (T or cross
 // junction), whatever mix of fanout lines, waypoints or separate wires drew it.
@@ -1102,7 +1205,7 @@ function tikzPicture(model, routes, theme = ($('#expTheme') || {}).value || 'lig
       for (const [k, v] of Object.entries(sh.ports)) o.push(`    \\coordinate (${k}) at ${P2(v.x, v.y)};`);
       o.push('  \\end{scope}');
     } else {
-      const arg = it.label != null || it.type === 'in' || it.type === 'out' ? `=${'{' + texEsc(labelOf(it)) + '}'}` : '';
+      const arg = it.label != null || NAMED.has(it.type) ?`=${'{' + texEsc(labelOf(it)) + '}'}` : '';
       o.push(`  \\pic (${it.id}) at ${P2(it.x, it.y)} {${SH[it.type].pic}${arg}};`);
     }
   }
@@ -1662,9 +1765,9 @@ const PAL = [
   ['Logic', ['and2', 'or2', 'xor2', 'nand2', 'nor2', 'xnor2', 'and3', 'or3', 'inv', 'buf', 'mux2', 'mux4']],
   ['Datapath', ['regfile', 'adder', 'alu', 'cmp', 'counter', 'decoder', 'tribuf']],
   ['Blocks', ['block', 'div']],
-  ['Analog (minimal)', ['pll', 'ldo', 'vdd', 'gnd']],
+  ['Analog (minimal)', ['pll', 'ldo', 'dcdc', 'vdd', 'gnd']],
   ['Arrays', ['regarr', 'muxarr', 'regstack', 'muxstack']],
-  ['Chip I/O', ['in', 'out']],
+  ['Chip I/O', ['in', 'out', 'pad']],
   ['Annotate', ['text', 'region', 'dot']],
 ];
 function iconSVG(type) {

@@ -1,0 +1,71 @@
+% Small SoC: two power domains fed from one battery pad
+region "VDD_CORE domain (DC/DC)" (-0.75,-3) (14.75,6.25)
+region "VDD_AON domain (LDO)" (15.25,-3) (27.25,6.25)
+
+% supply
+pad  vbat    at (-3,9.75) "VBAT"
+in   dcdc_en at (-1.5,8.5)
+in   ldo_en  at (18.5,8.5)
+dcdc DCDC0   at (1,8.5) "DCDC0" [edge=#d97706, fill=#fcd34d, opacity=35]
+ldo  LDO0    at (21,8.5) "LDO0" [edge=#d97706, fill=#fcd34d, opacity=35]
+
+% clocks and reset
+pad  refclk  at (-3,5)
+in   pll_byp at (-3,3)
+pad  rst_n   at (-3,1.75)
+pad  clk32k  at (-3,-2.25)
+pll  PLL0    at (0.75,5)
+mux2 CKM     at (3,4.5)
+sync SYNC0   at (3,1.5) "rst_sync"
+
+% core domain
+block CPU  at (6.5,2) "CPU" in:>clk,~rst_n out:addr,~we,wdata top:vdd [edge=#2563eb, fill=#93c5fd, opacity=35]
+block SRAM at (12.5,2.75) "SRAM" in:>clk,addr,~we,wdata top:vdd [edge=#2563eb, fill=#93c5fd, opacity=35]
+
+% always-on domain
+buf     LS0  at (16.75,-0.5) "LS"
+dff     R1   at (18.75,-1) "addr_q"
+decoder DEC  at (21,-0.5)
+block UART at (24.25,3.5) "UART" in:~sel out:tx top:vdd [edge=#059669, fill=#6ee7b7, opacity=30]
+block GPIO at (24.25,1) "GPIO" in:~sel out:io top:vdd [edge=#059669, fill=#6ee7b7, opacity=30]
+block TMR  at (24.25,-1.5) "timer" in:~sel out:pwm top:vdd [edge=#059669, fill=#6ee7b7, opacity=30]
+pad  uart_tx at (28.25,3.5) [mirror]
+pad  gpio    at (28.25,1) "gpio[7:0]" [mirror]
+pad  pwm     at (28.25,-1.5) [mirror]
+
+% power
+wire vbat -> DCDC0.vin
+wire vbat -> LDO0.vin
+wire dcdc_en -> DCDC0.en
+wire ldo_en -> LDO0.en
+wire DCDC0.vout -> CPU.vdd "vdd_core" [color=#2563eb]
+wire DCDC0.vout -> SRAM.vdd [color=#2563eb]
+wire LDO0.vout -> UART.vdd "vdd_aon" [x=26.5, color=#059669]
+wire LDO0.vout -> GPIO.vdd [x=26.5, color=#059669]
+wire LDO0.vout -> TMR.vdd [x=26.5, color=#059669]
+
+% clocking and reset
+wire refclk -> PLL0.ref [color=#e11d48]
+wire refclk -> CKM.in1 [color=#e11d48]
+wire PLL0.out -> CKM.in0 [color=#e11d48]
+wire pll_byp -> CKM.sel
+wire CKM.y -> CPU.clk [color=#e11d48]
+wire CKM.y -> SYNC0.clk [color=#e11d48]
+wire CKM.y -> SRAM.clk "clk_core" [color=#e11d48]
+wire rst_n -> SYNC0.d
+wire SYNC0.q -> CPU.rst_n
+wire clk32k -> R1.clk [color=#e11d48]
+
+% data
+wire CPU.addr -> SRAM.addr [bus=32]
+wire CPU.addr -> LS0.a [x=9]
+wire CPU.we -> SRAM.we
+wire CPU.wdata -> SRAM.wdata [bus=32]
+wire LS0.y -> R1.d
+wire R1.q -> DEC.a
+wire DEC.y0 -> UART.sel [x=22.25]
+wire DEC.y1 -> GPIO.sel [x=22.625]
+wire DEC.y2 -> TMR.sel
+wire UART.tx -> uart_tx
+wire GPIO.io -> gpio [bus=8]
+wire TMR.pwm -> pwm

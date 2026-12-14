@@ -6,14 +6,14 @@ Draw digital block diagrams in your browser and get clean TikZ you can drop stra
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/editor-dark.png">
-  <img alt="The DigiTikZ editor with a gated-clock datapath" src="docs/editor-light.png">
+  <img alt="The DigiTikZ editor with a small two-domain SoC" src="docs/editor-light.png">
 </picture>
 
 You can drag parts around on the canvas or just type the diagram on the right, whichever is quicker at the time. The two stay in sync, and the TikZ underneath updates as you go.
 
 ## What comes out
 
-This is the TikZ the editor exported for the diagram above, compiled with LaTeX. The same figure works on a light or a dark page.
+This is the TikZ the editor exported for the diagram above, compiled with LaTeX. It's a small SoC with two power domains. A battery pad feeds a DC/DC converter for the CPU and SRAM, and an LDO for the always-on peripherals. The clock comes from a PLL with a bypass mux, reset goes through a synchronizer, and the address crosses into the always-on side through a level shifter. The source is [examples/soc_power_domains.dtz](examples/soc_power_domains.dtz), and the same figure works on a light or a dark page.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/output-dark.svg">

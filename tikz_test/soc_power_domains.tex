@@ -1,0 +1,184 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{digitikz}
+% examples/soc_power_domains.dtz: pads, DC/DC + LDO, active-low ports
+\begin{document}
+\begin{tikzpicture}
+  % regions
+  \draw[dtz region] (-0.75,-3) rectangle (14.75,6.25);
+  \node[dtz txt, anchor=north west, text=dtzmute] at (-0.7,6.2) {VDD\_CORE domain (DC/DC)};
+  \draw[dtz region] (15.25,-3) rectangle (27.25,6.25);
+  \node[dtz txt, anchor=north west, text=dtzmute] at (15.3,6.2) {VDD\_AON domain (LDO)};
+  % parts
+  \pic (vbat) at (-3,9.75) {pad={VBAT}};
+  \pic (dcdc_en) at (-1.5,8.5) {inpin={dcdc\_en}};
+  \pic (ldo_en) at (18.5,8.5) {inpin={ldo\_en}};
+  \begin{scope}[shift={(1,8.5)}, name prefix=DCDC0-]  % dcdc DCDC0
+    \draw[dtz part, draw={rgb,255:red,217;green,119;blue,6}, fill={rgb,255:red,252;green,211;blue,77}, fill opacity=0.35] (-0.75,-0.5) -- (0.75,-0.5) -- (0.75,0.5) -- (-0.75,0.5) -- cycle;
+    \draw[dtz line, draw={rgb,255:red,217;green,119;blue,6}] (-0.36,0.05) .. controls (-0.36,0.31) and (-0.12,0.31) .. (-0.12,0.05) .. controls (-0.12,0.31) and (0.12,0.31) .. (0.12,0.05) .. controls (0.12,0.31) and (0.36,0.31) .. (0.36,0.05);
+    \node[dtz txt] at (0,-0.22) {DC/DC};
+    \draw[dtz line, draw={rgb,255:red,217;green,119;blue,6}] (0,0.5) -- (0,0.8);
+    \draw[dtz line, draw={rgb,255:red,217;green,119;blue,6}] (-0.2,0.8) -- (0.2,0.8);
+    \draw[dtz line, draw={rgb,255:red,217;green,119;blue,6}] (0,-0.5) -- (0,-0.75);
+    \draw[dtz line, draw={rgb,255:red,217;green,119;blue,6}] (-0.2,-0.75) -- (0.2,-0.75);
+    \draw[dtz line, draw={rgb,255:red,217;green,119;blue,6}] (-0.12,-0.82) -- (0.12,-0.82);
+    \draw[dtz line, draw={rgb,255:red,217;green,119;blue,6}] (-0.05,-0.89) -- (0.05,-0.89);
+    \node[dtz txt, anchor=south west] at (0.8,0.55) {DCDC0};
+    \coordinate (vin) at (0,0.8);
+    \coordinate (en) at (-0.75,0);
+    \coordinate (vout) at (0.75,0);
+  \end{scope}
+  \begin{scope}[shift={(21,8.5)}, name prefix=LDO0-]  % ldo LDO0
+    \draw[dtz part, draw={rgb,255:red,217;green,119;blue,6}, fill={rgb,255:red,252;green,211;blue,77}, fill opacity=0.35] (-0.6,-0.5) -- (0.6,-0.5) -- (0.6,0.5) -- (-0.6,0.5) -- cycle;
+    \node[dtz lbl] at (0,0) {LDO};
+    \draw[dtz line, draw={rgb,255:red,217;green,119;blue,6}] (0,0.5) -- (0,0.8);
+    \draw[dtz line, draw={rgb,255:red,217;green,119;blue,6}] (-0.2,0.8) -- (0.2,0.8);
+    \draw[dtz line, draw={rgb,255:red,217;green,119;blue,6}] (0,-0.5) -- (0,-0.75);
+    \draw[dtz line, draw={rgb,255:red,217;green,119;blue,6}] (-0.2,-0.75) -- (0.2,-0.75);
+    \draw[dtz line, draw={rgb,255:red,217;green,119;blue,6}] (-0.12,-0.82) -- (0.12,-0.82);
+    \draw[dtz line, draw={rgb,255:red,217;green,119;blue,6}] (-0.05,-0.89) -- (0.05,-0.89);
+    \node[dtz txt, anchor=south west] at (0.65,0.55) {LDO0};
+    \coordinate (vin) at (0,0.8);
+    \coordinate (en) at (-0.6,0);
+    \coordinate (vout) at (0.6,0);
+  \end{scope}
+  \pic (refclk) at (-3,5) {pad={refclk}};
+  \pic (pll_byp) at (-3,3) {inpin={pll\_byp}};
+  \pic (rst_n) at (-3,1.75) {pad={rst\_n}};
+  \pic (clk32k) at (-3,-2.25) {pad={clk32k}};
+  \pic (PLL0) at (0.75,5) {pll};
+  \pic (CKM) at (3,4.5) {mux2};
+  \pic (SYNC0) at (3,1.5) {sync={rst\_sync}};
+  \begin{scope}[shift={(6.5,2)}, name prefix=CPU-]  % block CPU
+    \draw[dtz part, draw={rgb,255:red,37;green,99;blue,235}, fill={rgb,255:red,147;green,197;blue,253}, fill opacity=0.35] (-1.5,-1) -- (1.5,-1) -- (1.5,1) -- (-1.5,1) -- cycle;
+    \draw[dtz line, draw={rgb,255:red,37;green,99;blue,235}] (-1.5,0.4) -- (-1.3,0.25) -- (-1.5,0.1);
+    \node[dtz txt, anchor=west] at (-1.23,0.25) {clk};
+    \node[dtz txt, anchor=west] at (-1.4,-0.25) {$\overline{\mbox{rst\_n}}$};
+    \node[dtz txt, anchor=east] at (1.4,0.5) {addr};
+    \node[dtz txt, anchor=east] at (1.4,0) {$\overline{\mbox{we}}$};
+    \node[dtz txt, anchor=east] at (1.4,-0.5) {wdata};
+    \node[dtz txt, anchor=north] at (0,0.92) {vdd};
+    \node[dtz lbl] at (0,0) {CPU};
+    \coordinate (clk) at (-1.5,0.25);
+    \coordinate (rst_n) at (-1.5,-0.25);
+    \coordinate (addr) at (1.5,0.5);
+    \coordinate (we) at (1.5,0);
+    \coordinate (wdata) at (1.5,-0.5);
+    \coordinate (vdd) at (0,1);
+  \end{scope}
+  \begin{scope}[shift={(12.5,2.75)}, name prefix=SRAM-]  % block SRAM
+    \draw[dtz part, draw={rgb,255:red,37;green,99;blue,235}, fill={rgb,255:red,147;green,197;blue,253}, fill opacity=0.35] (-1.5,-1.25) -- (1.5,-1.25) -- (1.5,1.25) -- (-1.5,1.25) -- cycle;
+    \draw[dtz line, draw={rgb,255:red,37;green,99;blue,235}] (-1.5,0.9) -- (-1.3,0.75) -- (-1.5,0.6);
+    \node[dtz txt, anchor=west] at (-1.23,0.75) {clk};
+    \node[dtz txt, anchor=west] at (-1.4,0.25) {addr};
+    \node[dtz txt, anchor=west] at (-1.4,-0.25) {$\overline{\mbox{we}}$};
+    \node[dtz txt, anchor=west] at (-1.4,-0.75) {wdata};
+    \node[dtz txt, anchor=north] at (0,1.17) {vdd};
+    \node[dtz lbl] at (0,0) {SRAM};
+    \coordinate (clk) at (-1.5,0.75);
+    \coordinate (addr) at (-1.5,0.25);
+    \coordinate (we) at (-1.5,-0.25);
+    \coordinate (wdata) at (-1.5,-0.75);
+    \coordinate (vdd) at (0,1.25);
+  \end{scope}
+  \pic (LS0) at (16.75,-0.5) {buf={LS}};
+  \pic (R1) at (18.75,-1) {dff={addr\_q}};
+  \pic (DEC) at (21,-0.5) {decoder};
+  \begin{scope}[shift={(24.25,3.5)}, name prefix=UART-]  % block UART
+    \draw[dtz part, draw={rgb,255:red,5;green,150;blue,105}, fill={rgb,255:red,110;green,231;blue,183}, fill opacity=0.3] (-1.25,-0.75) -- (1.25,-0.75) -- (1.25,0.75) -- (-1.25,0.75) -- cycle;
+    \node[dtz txt, anchor=west] at (-1.15,0) {$\overline{\mbox{sel}}$};
+    \node[dtz txt, anchor=east] at (1.15,0) {tx};
+    \node[dtz txt, anchor=north] at (0,0.67) {vdd};
+    \node[dtz lbl] at (0,0) {UART};
+    \coordinate (sel) at (-1.25,0);
+    \coordinate (tx) at (1.25,0);
+    \coordinate (vdd) at (0,0.75);
+  \end{scope}
+  \begin{scope}[shift={(24.25,1)}, name prefix=GPIO-]  % block GPIO
+    \draw[dtz part, draw={rgb,255:red,5;green,150;blue,105}, fill={rgb,255:red,110;green,231;blue,183}, fill opacity=0.3] (-1.25,-0.75) -- (1.25,-0.75) -- (1.25,0.75) -- (-1.25,0.75) -- cycle;
+    \node[dtz txt, anchor=west] at (-1.15,0) {$\overline{\mbox{sel}}$};
+    \node[dtz txt, anchor=east] at (1.15,0) {io};
+    \node[dtz txt, anchor=north] at (0,0.67) {vdd};
+    \node[dtz lbl] at (0,0) {GPIO};
+    \coordinate (sel) at (-1.25,0);
+    \coordinate (io) at (1.25,0);
+    \coordinate (vdd) at (0,0.75);
+  \end{scope}
+  \begin{scope}[shift={(24.25,-1.5)}, name prefix=TMR-]  % block TMR
+    \draw[dtz part, draw={rgb,255:red,5;green,150;blue,105}, fill={rgb,255:red,110;green,231;blue,183}, fill opacity=0.3] (-1.25,-0.75) -- (1.25,-0.75) -- (1.25,0.75) -- (-1.25,0.75) -- cycle;
+    \node[dtz txt, anchor=west] at (-1.15,0) {$\overline{\mbox{sel}}$};
+    \node[dtz txt, anchor=east] at (1.15,0) {pwm};
+    \node[dtz txt, anchor=north] at (0,0.67) {vdd};
+    \node[dtz lbl] at (0,0) {timer};
+    \coordinate (sel) at (-1.25,0);
+    \coordinate (pwm) at (1.25,0);
+    \coordinate (vdd) at (0,0.75);
+  \end{scope}
+  \begin{scope}[shift={(28.25,3.5)}, name prefix=uart_tx-]  % pad uart_tx mirror
+    \draw[dtz part] (0.35,-0.175) -- (0,-0.175) -- (0,0.175) -- (0.35,0.175) -- cycle;
+    \draw[dtz line] (0.35,-0.175) -- (0,0.175);
+    \draw[dtz line] (0.35,0.175) -- (0,-0.175);
+    \node[dtz txt, anchor=west] at (0.4,0) {uart\_tx};
+    \coordinate (p) at (0,0);
+  \end{scope}
+  \begin{scope}[shift={(28.25,1)}, name prefix=gpio-]  % pad gpio mirror
+    \draw[dtz part] (0.35,-0.175) -- (0,-0.175) -- (0,0.175) -- (0.35,0.175) -- cycle;
+    \draw[dtz line] (0.35,-0.175) -- (0,0.175);
+    \draw[dtz line] (0.35,0.175) -- (0,-0.175);
+    \node[dtz txt, anchor=west] at (0.4,0) {gpio[7:0]};
+    \coordinate (p) at (0,0);
+  \end{scope}
+  \begin{scope}[shift={(28.25,-1.5)}, name prefix=pwm-]  % pad pwm mirror
+    \draw[dtz part] (0.35,-0.175) -- (0,-0.175) -- (0,0.175) -- (0.35,0.175) -- cycle;
+    \draw[dtz line] (0.35,-0.175) -- (0,0.175);
+    \draw[dtz line] (0.35,0.175) -- (0,-0.175);
+    \node[dtz txt, anchor=west] at (0.4,0) {pwm};
+    \coordinate (p) at (0,0);
+  \end{scope}
+  % wires
+  \draw[dtz wire] (vbat-p) -| (DCDC0-vin);
+  \draw[dtz wire] (vbat-p) -| (LDO0-vin);
+  \draw[dtz wire] (dcdc_en-p) -- (DCDC0-en);
+  \draw[dtz wire] (ldo_en-p) -- (LDO0-en);
+  \draw[dtz wire, draw={rgb,255:red,37;green,99;blue,235}] (DCDC0-vout) -| (CPU-vdd);
+  \node[dtz txt, anchor=south] at (4.125,8.54) {vdd\_core};
+  \draw[dtz wire, draw={rgb,255:red,37;green,99;blue,235}] (DCDC0-vout) -| (SRAM-vdd);
+  \draw[dtz wire, draw={rgb,255:red,5;green,150;blue,105}] (LDO0-vout) -| (26.5,4.65) -| (UART-vdd);
+  \node[dtz txt, anchor=south] at (24.05,8.54) {vdd\_aon};
+  \draw[dtz wire, draw={rgb,255:red,5;green,150;blue,105}] (LDO0-vout) -| (26.5,2.15) -| (GPIO-vdd);
+  \draw[dtz wire, draw={rgb,255:red,5;green,150;blue,105}] (LDO0-vout) -| (26.5,-0.35) -| (TMR-vdd);
+  \draw[dtz wire, draw={rgb,255:red,225;green,29;blue,72}] (refclk-p) -- (PLL0-ref);
+  \draw[dtz wire, draw={rgb,255:red,225;green,29;blue,72}] (refclk-p) -- ++(2.75,0) |- (CKM-in1);
+  \draw[dtz wire, draw={rgb,255:red,225;green,29;blue,72}] (PLL0-out) -- (CKM-in0);
+  \draw[dtz wire] (pll_byp-p) -| (CKM-sel);
+  \draw[dtz wire, draw={rgb,255:red,225;green,29;blue,72}] (CKM-y) -- ++(0.75,0) |- (CPU-clk);
+  \draw[dtz wire, draw={rgb,255:red,225;green,29;blue,72}] (CKM-y) -- ++(0.25,0) |- (2,2.75) |- (SYNC0-clk);
+  \draw[dtz wire, draw={rgb,255:red,225;green,29;blue,72}] (CKM-y) -- ++(0.75,0) |- (SRAM-clk);
+  \node[dtz txt, anchor=south] at (7.625,3.54) {clk\_core};
+  \draw[dtz wire] (rst_n-p) -- (SYNC0-d);
+  \draw[dtz wire] (SYNC0-q) -- (CPU-rst_n);
+  \draw[dtz wire, draw={rgb,255:red,225;green,29;blue,72}] (clk32k-p) -- ++(10.5,0) |- (R1-clk);
+  \draw[dtz bus] (CPU-addr) -- ++(1,0) |- (SRAM-addr);
+  \draw[dtz wire] ($(CPU-addr)+(0.12,-0.12)$) -- ++(0.16,0.24) node[dtz txt, anchor=south] {32};
+  \draw[dtz wire] (CPU-addr) -- ++(1,0) |- (LS0-a);
+  \draw[dtz wire] (CPU-we) -- ++(1.375,0) |- (SRAM-we);
+  \draw[dtz bus] (CPU-wdata) -- ++(1.625,0) |- (SRAM-wdata);
+  \draw[dtz wire] ($(CPU-wdata)+(0.12,-0.12)$) -- ++(0.16,0.24) node[dtz txt, anchor=south] {32};
+  \draw[dtz wire] (LS0-y) -- (R1-d);
+  \draw[dtz wire] (R1-q) -- (DEC-a);
+  \draw[dtz wire] (DEC-y0) -- ++(0.5,0) |- (UART-sel);
+  \draw[dtz wire] (DEC-y1) -- ++(0.875,0) |- (GPIO-sel);
+  \draw[dtz wire] (DEC-y2) -- ++(0.75,0) |- (TMR-sel);
+  \draw[dtz wire] (UART-tx) -- (uart_tx-p);
+  \draw[dtz bus] (GPIO-io) -- (gpio-p);
+  \draw[dtz wire] ($(GPIO-io)+(0.12,-0.12)$) -- ++(0.16,0.24) node[dtz txt, anchor=south] {8};
+  \draw[dtz wire] (TMR-pwm) -- (pwm-p);
+  \fill[dtz dot] (1,9.75) circle[radius=1.4pt];
+  \fill[dtz dot] (6.5,8.5) circle[radius=1.4pt];
+  \fill[dtz dot] (26.5,4.65) circle[radius=1.4pt];
+  \fill[dtz dot] (26.5,2.15) circle[radius=1.4pt];
+  \fill[dtz dot] (-0.25,5) circle[radius=1.4pt];
+  \fill[dtz dot] (3.75,4.5) circle[radius=1.4pt];
+  \fill[dtz dot] (4.25,3.5) circle[radius=1.4pt];
+  \fill[dtz dot] (9,2.5) circle[radius=1.4pt];
+\end{tikzpicture}
+\end{document}
