@@ -86,8 +86,7 @@
   #props[hidden]{display:none}
   #props .t{font-weight:600;margin-bottom:6px}
   #props .r{display:flex;align-items:center;gap:8px;margin:4px 0}
-  #props .r label{width:58px;color:var(--mute)}
-  #props input[type=color]{width:34px;height:22px;padding:0;border:1px solid var(--line);border-radius:4px;background:none;cursor:pointer}
+  #props .r label{width:58px;color:var(--mute)}  #props input[type=color]{width:34px;height:22px;padding:0;border:1px solid var(--line);border-radius:4px;background:none;cursor:pointer}
   #props input[type=range]{flex:1}
   #props .v{width:30px;text-align:right;font-variant-numeric:tabular-nums}
   #props .n{color:var(--mute);font-size:11px}
@@ -160,6 +159,11 @@ wire CPU.d[0:7] -> CORE.addr[8:15]       % any equal-length ranges</pre>
 <pre>dff R0 at (5,0.5) "q_reg" [edge=#7c3aed, fill=#c4b5fd, opacity=50]   % outline, fill, fill opacity 0–100 (glass)
 wire MX0.y -> R0.d [color=#7c3aed, opacity=70]                       % wire colour and line opacity 0–100</pre>
   Select a part or wire to get colour pickers and an opacity slider (top right of the canvas). <b>Dark mode</b> switches the editor; <b>Export: light / dark</b> picks the colours for Export SVG and the TikZ output. In TikZ, dark is just <code>\begin{tikzpicture}[dtz dark]</code>; your own colours stay the same in both.
+  <h4>Which is on top</h4>
+<pre>block G at (3,0) "glass" in:x out:y [fill=#93c5fd, opacity=30, front]   % this part covers normal wires
+wire a -> o [back]                                                    % this wire goes behind parts
+wire c -> d [front]                                                   % this wire goes over everything</pre>
+  Wires are drawn over parts, and auto-routed wires go around parts rather than through them. <code>back</code> and <code>front</code> move a part or a wire down or up a layer. Bottom to top: back parts, back wires, parts, wires, front parts, front wires. A wire and a part on layers you chose may cross, so the router lets them and the layout check stays quiet. Select a part or wire to set its Layer from the panel next to the colour pickers.
   <h4>Arrays</h4>
 <pre>array dff  R x4 at (5,1)                    % R0..R3 stacked downwards, spaced by the part's size
 array mux2 M x4 at (2,1.5) "mux{i}"         % {i} becomes the index; without it, "[i]" is appended
@@ -476,6 +480,7 @@ const texColor = h => `{rgb,255:red,${parseInt(h.slice(1, 3), 16)};green,${parse
 function parseOpts(v, o) {
   for (let s of v.split(',')) {
     s = s.trim(); if (!s) continue;
+    if (s === 'back' || s === 'front') { o.back = s === 'back'; o.front = s === 'front'; continue; }   // layer (see LAYER)
     const m = /^(bus|route|label|x|y|color|colour|opacity)\s*=\s*(.+)$/.exec(s);
     if (m && m[1] === 'bus') o.bus = m[2].trim();
     else if (m && (m[1] === 'color' || m[1] === 'colour')) o.color = hexColor(m[2].trim());
@@ -607,9 +612,10 @@ function parseStmt(tk) {
           const m = /^rot\s*=\s*(-?\d+)$/.exec(s);
           if (m) { const r = ((+m[1] % 360) + 360) % 360; if (r % 90) throw Error('rot is 0, 90, 180 or 270'); it.rot = r; }
           else if (s === 'mirror' || s === 'flip') it.mirror = true;
+          else if (s === 'front' || s === 'back') { it.front = s === 'front'; it.back = s === 'back'; }   // layer (see LAYER)
           else if (/^(edge|fill)\s*=/.test(s)) { const [k, v] = s.split('=').map(x => x.trim()); it[k] = hexColor(v); }
           else if (/^opacity\s*=/.test(s)) it.opacity = pct(s.split('=')[1]);
-          else throw Error(`unknown part option "${s}" (rot=90|180|270, mirror, edge=#rrggbb, fill=#rrggbb, opacity=0..100)`);
+          else throw Error(`unknown part option "${s}" (rot=90|180|270, mirror, front, back, edge=#rrggbb, fill=#rrggbb, opacity=0..100)`);
         }
         continue;
       }
@@ -841,6 +847,19 @@ function computeRoutes(model) {
   placeLabels(model, out);
   return { wires: out, autoDots };
 }
+// Drawing layers, bottom to top. back / front work on parts and wires alike:
+// 0 back parts, 1 back wires, 2 parts, 3 wires (then junction dots), 4 front parts, 5 front wires.
+const LAYER = it => it.kind === 'part' ? (it.back ? 0 : it.front ? 4 : 2) : (it.opts.back ? 1 : it.opts.front ? 5 : 3);
+// A wire may cross this part on purpose (they're on different layers by choice), so routing and the
+// layout check leave that crossing alone.
+const layerName = it => { const o = it.kind === 'part' ? it : it.opts; return o.back ? 'back' : o.front ? 'front' : 'normal'; };
+const crossesOk =(w, it) => w.opts.back || w.opts.front || it.back || it.front;
+function layered(parts, wires, partFn, wireFn, dotsFn) {
+  const L = [...parts.map(it => ({ z: LAYER(it), draw: () => partFn(it) })),
+             ...wires.map((r, i) => ({ z: LAYER(r.w), draw: () => wireFn(r, i) })),
+             { z: 3.5, draw: dotsFn }];
+  return L.map((e, i) => ({ ...e, i })).sort((a, b) => a.z - b.z || a.i - b.i);
+}
 // First part a polyline runs through (or within CLEAR of), skipping the
 // segment that enters or leaves a part through its own port.
 function routeHit(w, pts, boxes) {
@@ -861,10 +880,11 @@ function routeHit(w, pts, boxes) {
 // parts by a shortest orthogonal search on the 0.25 grid that keeps CLEAR from
 // every part, prefers few bends, and avoids running along other nets' wires.
 function avoidParts(model, out) {
-  const boxes = model.items.filter(i => i.kind === 'part').map(it => ({ it, box: absBox(it) }));
+  const all = model.items.filter(i => i.kind === 'part').map(it => ({ it, box: absBox(it) }));
   for (const r of out) {
     const w = r.w, E = w.ends;
     if (E.length !== 2 || w.opts.route || w.opts.x != null || w.opts.y != null) continue;
+    const boxes = all.filter(b => !crossesOk(w, b.it));     // layered on purpose: no obstacle
     if (!routeHit(w, r.pts, boxes)) continue;
     const net = E[0].key || 'line' + w.line;
     const others = out.filter(o => o !== r && (o.w.ends[0].key || 'line' + o.w.line) !== net);
@@ -983,7 +1003,7 @@ function lint(model, routes) {
     for (let i = 1; i < r.pts.length; i++) {
       const a = r.pts[i - 1], b = r.pts[i];
       for (const { it, box, lb } of boxes) {
-        if (seen.has(it.id)) continue;
+        if (seen.has(it.id) || crossesOk(r.w, it)) continue;   // layered over/under on purpose
         const own = ends.has(it.id);
         // The segment that lands on a part's own port may enter its bounding box (slanted mux edge).
         // ...but only when that segment really leaves/enters through the port's open side.
@@ -1196,8 +1216,20 @@ function tikzPicture(model, routes, theme = ($('#expTheme') || {}).value || 'lig
     o.push(`  \\draw[dtz region] ${P2(r.x1, r.y1)} rectangle ${P2(r.x2, r.y2)};`);
     if (r.s) o.push(`  \\node[dtz txt, anchor=north west, text=dtzmute] at ${P2(r.x1 + 0.05, r.y2 - 0.05)} {${texEsc(r.s)}};`);
   }
-  if (parts.length) o.push('  % parts');
-  for (const it of parts) {
+  // Same layer order as the canvas (see LAYER). A wire drawn before one of its parts still
+  // needs that port's coordinate, so it is named just before the wire (the part redraws it in place).
+  const drawn = new Set(), named = new Set();
+  const wireTikz = r => {
+    for (const E of r.w.ends) if (E.id && E.tikz && !drawn.has(E.id) && !named.has(E.tikz)) { named.add(E.tikz); o.push(`  \\coordinate ${E.tikz} at ${P2(E.x, E.y)};  % ${E.id} is drawn later, on top`); }
+    const w = r.w, paint = (w.opts.color ? `, draw=${texColor(w.opts.color)}` : '') + (w.opts.opacity != null ? `, draw opacity=${fmt(w.opts.opacity / 100)}` : '');
+    const st = [w.opts.bus ? 'dtz bus' : 'dtz wire', ...w.opts.extra].join(', ') + paint;
+    o.push(`  \\draw[${st}] ${r.tk};`);
+    const d = decorations(r), base = w.ends[0].tikz;
+    if (d.bus) o.push(`  \\draw[dtz wire${paint}] ($${base}+(${fmt(d.bus.ox)},${fmt(d.bus.oy)})$) -- ++(0.16,0.24) node[dtz txt, anchor=${ANCH[d.bus.anchor]}] {${texEsc(w.opts.bus)}};`);
+    if (d.label) o.push(`  \\node[dtz txt, anchor=${ANCH[d.label.anchor]}] at ${P2(d.label.x, d.label.y)} {${texEsc(w.label)}};`);
+  };
+  const partTikz = it => {
+    drawn.add(it.id);
     if (it.type === 'block' || it.stack || it.rot || it.mirror || hasPaint(it)) {   // drawn inline: upright text, own colours
       const sh = shapeOf(it);
       o.push(`  \\begin{scope}[shift={${P2(it.x, it.y)}}, name prefix=${it.id}-]  % ${it.stack ? `stack of ${it.stack} ${it.type}` : `${it.type} ${it.id}`}${it.rot ? ` rot=${it.rot}` : ''}${it.mirror ? ' mirror' : ''}`);
@@ -1208,18 +1240,15 @@ function tikzPicture(model, routes, theme = ($('#expTheme') || {}).value || 'lig
       const arg = it.label != null || NAMED.has(it.type) ?`=${'{' + texEsc(labelOf(it)) + '}'}` : '';
       o.push(`  \\pic (${it.id}) at ${P2(it.x, it.y)} {${SH[it.type].pic}${arg}};`);
     }
-  }
-  if (routes.wires.length) o.push('  % wires');
-  for (const r of routes.wires) {
-    const w = r.w, paint = (w.opts.color ? `, draw=${texColor(w.opts.color)}` : '') + (w.opts.opacity != null ? `, draw opacity=${fmt(w.opts.opacity / 100)}` : '');
-    const st = [w.opts.bus ? 'dtz bus' : 'dtz wire', ...w.opts.extra].join(', ') + paint;
-    o.push(`  \\draw[${st}] ${r.tk};`);
-    const d = decorations(r), base = w.ends[0].tikz;
-    if (d.bus) o.push(`  \\draw[dtz wire${paint}] ($${base}+(${fmt(d.bus.ox)},${fmt(d.bus.oy)})$) -- ++(0.16,0.24) node[dtz txt, anchor=${ANCH[d.bus.anchor]}] {${texEsc(w.opts.bus)}};`);
-    if (d.label) o.push(`  \\node[dtz txt, anchor=${ANCH[d.label.anchor]}] at ${P2(d.label.x, d.label.y)} {${texEsc(w.label)}};`);
-  }
+  };
   const dots = [...routes.autoDots, ...I.filter(i => i.kind === 'dot').map(d => [d.x, d.y])];
-  for (const [x, y] of dots) o.push(`  \\fill[dtz dot] ${P2(x, y)} circle[radius=1.4pt];`);
+  const dotsTikz = () => { for (const [x, y] of dots) o.push(`  \\fill[dtz dot] ${P2(x, y)} circle[radius=1.4pt];`); };
+  const HEAD = { 0: 'parts behind the wires', 1: 'wires behind the parts', 2: 'parts', 3: 'wires', 4: 'parts over the wires', 5: 'wires over the parts' };
+  let lastZ = null;
+  for (const { z, draw } of layered(parts, routes.wires, partTikz, wireTikz, dotsTikz)) {
+    if (z !== lastZ && HEAD[z]) o.push(`  % ${HEAD[z]}`);
+    lastZ = z; draw();
+  }
   for (const t of I.filter(i => i.kind === 'text')) o.push(`  \\node[dtz note] at ${P2(t.x, t.y)} {${texEsc(t.s)}};`);
   o.push('\\end{tikzpicture}');
   return o.join('\n');
@@ -1269,13 +1298,14 @@ function contentSVG() {
     const x = r.x1 * S, y = -r.y2 * S, w = (r.x2 - r.x1) * S, h = (r.y2 - r.y1) * S;
     o += `<g class="region${selLine === r.line ? ' sel' : ''}" data-line="${r.line}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="none" stroke="transparent" stroke-width="10" style="cursor:move"/><path d="M${x} ${y}h${w}v${h}h${-w}z" fill="none" stroke="${PAINT.mute}" stroke-width="1" stroke-dasharray="5 3"/>${r.s ? svgText(r.s, x + 3, y + 3, 'nw', 's', 'style="cursor:move"', PAINT.muteText) : ''}</g>`;
   }
-  for (const it of I.filter(i => i.kind === 'part')) {
+  // Regions first, notes last, and everything else in LAYER order.
+  const partSVG = it => {
     const sh = shapeOf(it), [bx1, by1, bx2, by2] = sh.box;
     o += `<g class="part${selLine === it.line ? ' sel' : ''}" data-line="${it.line}" transform="translate(${fmt(it.x * S)},${fmt(-it.y * S)})"><rect x="${bx1 * S - 3}" y="${-by2 * S - 3}" width="${(bx2 - bx1) * S + 6}" height="${(by2 - by1) * S + 6}" fill="transparent"/>${primsSVG(sh.prims, labelOf(it), it)}</g>`;
     for (const [k, v] of Object.entries(sh.ports))
       ov += `<circle class="port" data-port="${it.id}.${k}" cx="${fmt((it.x + v.x) * S)}" cy="${fmt(-(it.y + v.y) * S)}" r="4.5"><title>${it.id}.${k}</title></circle>`;
-  }
-  routes.wires.forEach((r, k) => {
+  };
+  const wireSVG = (r, k) => {
     const w = r.w, pts = r.pts.map(([x, y]) => `${fmt(x * S)},${fmt(-y * S)}`).join(' ');
     const col = w.opts.color || w.opts.extra.find(e => COLORS.has(e)) || PAINT.fg;
     const wop = w.opts.opacity != null ? ` stroke-opacity="${fmt(w.opts.opacity / 100)}"` : '';
@@ -1294,9 +1324,12 @@ function contentSVG() {
       tr += `<line class="seg" data-seg="${k}:${i}" x1="${fmt(p[0] * S)}" y1="${fmt(-p[1] * S)}" x2="${fmt(q[0] * S)}" y2="${fmt(-q[1] * S)}" stroke="transparent" stroke-width="10" style="cursor:${vert ? 'ew-resize' : 'ns-resize'}"><title>drag to shift this segment</title></line>`;
     }
     o += `<g class="wire${selLine === w.line ? ' sel' : ''}" data-line="${w.line}"><polyline points="${pts}" fill="none" stroke="transparent" stroke-width="10"/><polyline class="vis" points="${pts}" fill="none" stroke="${col}"${wop} stroke-width="${w.opts.bus ? 2.6 : 1.1}" stroke-linejoin="round"${dash}${arr}/>${tr}${dec}</g>`;
-  });
-  for (const [x, y] of routes.autoDots) o += `<circle cx="${fmt(x * S)}" cy="${fmt(-y * S)}" r="2.6" fill="${PAINT.fg}"/>`;
-  for (const d of I.filter(i => i.kind === 'dot')) o += `<g class="part${selLine === d.line ? ' sel' : ''}" data-line="${d.line}"><circle cx="${fmt(d.x * S)}" cy="${fmt(-d.y * S)}" r="7" fill="transparent"/><circle cx="${fmt(d.x * S)}" cy="${fmt(-d.y * S)}" r="2.6" fill="${PAINT.fg}" stroke="${PAINT.fg}"/></g>`;
+  };
+  const dotsSVG = () => {
+    for (const [x, y] of routes.autoDots) o += `<circle cx="${fmt(x * S)}" cy="${fmt(-y * S)}" r="2.6" fill="${PAINT.fg}"/>`;
+    for (const d of I.filter(i => i.kind === 'dot')) o += `<g class="part${selLine === d.line ? ' sel' : ''}" data-line="${d.line}"><circle cx="${fmt(d.x * S)}" cy="${fmt(-d.y * S)}" r="7" fill="transparent"/><circle cx="${fmt(d.x * S)}" cy="${fmt(-d.y * S)}" r="2.6" fill="${PAINT.fg}" stroke="${PAINT.fg}"/></g>`;
+  };
+  for (const { draw } of layered(I.filter(i => i.kind === 'part'), routes.wires, partSVG, wireSVG, dotsSVG)) draw();
   for (const t of I.filter(i => i.kind === 'text')) o += `<g class="part${selLine === t.line ? ' sel' : ''}" data-line="${t.line}">${svgText(t.s, t.x * S, -t.y * S, 'c', 'n')}</g>`;
   return { o, ov };
 }
@@ -1849,6 +1882,7 @@ function renderProps() {
                        : row('Colour', 'pCol', it.opts.color || THEMES.light.fg)) +
       `<div class="r"><label>Opacity</label><input type="range" id="pOp" min="0" max="100" step="5" value="${op != null ? op : 100}"><span class="v" id="pOpV"></span></div>` +
       `<div class="r"><span class="n">${kind === 'part' ? 'opacity applies to the fill (glass look)' : 'opacity applies to the line'}</span></div>` +
+      `<div class="r"><label>Layer</label><select id="pLayer">${['back', 'normal', 'front'].map(v => `<option value="${v}"${v === layerName(it) ? ' selected' : ''}>${v}</option>`).join('')}</select><span class="n" id="pLayerT"></span></div>` +
       `<div class="r"><button id="pReset">Reset colours</button></div>`;
     const set = (k, v) => {
       if (kind === 'part') patchLine(it.line, l => setPartOpts(l, os => [...os.filter(s => !new RegExp(`^${k}\\s*=`).test(s)), ...(v != null ? [`${k}=${v}`] : [])]));
@@ -1857,6 +1891,13 @@ function renderProps() {
     const on = (id, k, fmtv) => { const el = $('#' + id); if (!el) return; el.oninput = () => set(k, fmtv(el.value)); el.onchange = () => commitNow(); };
     on('pEdge', 'edge', v => v); on('pFill', 'fill', v => v); on('pCol', 'color', v => v);
     on('pOp', 'opacity', v => +v >= 100 ? null : v);
+    // Layer: writes back / front (or nothing for normal) into the part's or wire's options.
+    $('#pLayer').onchange = e => {
+      const v = e.target.value, keep = s => s !== 'front' && s !== 'back', add = v === 'normal' ? [] : [v];
+      if (kind === 'part') patchLine(it.line, l => setPartOpts(l, os => [...os.filter(keep), ...add]));
+      else patchLine(it.line, l => editWire(l, W => { W.opts = [...W.opts.filter(keep), ...add]; }));
+      commitNow(); renderSVG();
+    };
     $('#pReset').onclick = () => {
       if (kind === 'part') patchLine(it.line, l => setPartOpts(l, os => os.filter(s => !/^(edge|fill|opacity)\s*=/.test(s))));
       else patchLine(it.line, l => editWire(l, W => { W.opts = W.opts.filter(s => !/^(color|colour|opacity)\s*=/.test(s)); }));
@@ -1865,6 +1906,8 @@ function renderProps() {
   }
   // Refresh the small read-outs (never the control being dragged).
   const cur = itemAt(selLine);
+  if ($('#pLayerT')) $('#pLayerT').textContent = { back: kind === 'part' ? 'under all wires' : 'under all parts', normal: kind === 'part' ? 'wires drawn over it' : 'over normal parts', front: kind === 'part' ? 'over normal wires' : 'over everything' }[layerName(cur)];
+  if ($('#pLayer') && document.activeElement !== $('#pLayer')) $('#pLayer').value = layerName(cur);
   if ($('#pOpV')) $('#pOpV').textContent = (kind === 'part' ? cur.opacity : cur.opts.opacity) ?? 100;
   if ($('#pEdgeT')) $('#pEdgeT').textContent = cur.edge ? cur.edge : 'default';
   if ($('#pFillT')) $('#pFillT').textContent = cur.fill ? cur.fill : 'default';

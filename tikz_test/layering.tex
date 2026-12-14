@@ -1,0 +1,51 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{digitikz}
+% Layers: front wire over a front part (top), normal wire over a back part (middle),
+% back wire under a normal part (bottom). Page 2: the same in dark.
+\newcommand\body{%
+  % parts behind the wires
+  \begin{scope}[shift={(3,-2.5)}, name prefix=H-]  % block H
+    \draw[dtz part, fill={rgb,255:red,252;green,211;blue,77}, fill opacity=0.6] (-1.5,-0.5) -- (1.5,-0.5) -- (1.5,0.5) -- (-1.5,0.5) -- cycle;
+    \node[dtz txt, anchor=west] at (-1.4,0) {x};
+    \node[dtz txt, anchor=east] at (1.4,0) {y};
+    \node[dtz lbl] at (0,0) {back glass};
+    \coordinate (x) at (-1.5,0);
+    \coordinate (y) at (1.5,0);
+  \end{scope}
+  % wires behind the parts
+  \coordinate (c-p) at (0,-5);  % c is drawn later, on top
+  \coordinate (q-p) at (7,-5);  % q is drawn later, on top
+  \draw[dtz wire, draw={rgb,255:red,124;green,58;blue,237}] (c-p) -- (q-p);
+  % parts
+  \pic (a) at (0,0) {inpin={a}};
+  \pic (o) at (7,0) {outpin={o}};
+  \pic (b) at (0,-2.5) {inpin={b}};
+  \pic (p) at (7,-2.5) {outpin={p}};
+  \pic (c) at (0,-5) {inpin={c}};
+  \begin{scope}[shift={(3,-5)}, name prefix=K-]  % block K
+    \draw[dtz part, fill={rgb,255:red,110;green,231;blue,183}, fill opacity=0.6] (-1,-0.5) -- (1,-0.5) -- (1,0.5) -- (-1,0.5) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.9,0) {x};
+    \node[dtz txt, anchor=east] at (0.9,0) {y};
+    \node[dtz lbl] at (0,0) {normal};
+    \coordinate (x) at (-1,0);
+    \coordinate (y) at (1,0);
+  \end{scope}
+  \pic (q) at (7,-5) {outpin={q}};
+  % wires
+  \draw[dtz wire, draw={rgb,255:red,37;green,99;blue,235}] (b-p) -- (p-p);
+  % parts over the wires
+  \begin{scope}[shift={(3,0)}, name prefix=G-]  % block G
+    \draw[dtz part, fill={rgb,255:red,147;green,197;blue,253}, fill opacity=0.6] (-1.5,-0.5) -- (1.5,-0.5) -- (1.5,0.5) -- (-1.5,0.5) -- cycle;
+    \node[dtz txt, anchor=west] at (-1.4,0) {x};
+    \node[dtz txt, anchor=east] at (1.4,0) {y};
+    \node[dtz lbl] at (0,0) {front glass};
+    \coordinate (x) at (-1.5,0);
+    \coordinate (y) at (1.5,0);
+  \end{scope}
+  % wires over the parts
+  \draw[dtz wire, draw={rgb,255:red,225;green,29;blue,72}] (a-p) -- (o-p);
+}
+\begin{document}
+\begin{tikzpicture}\body\end{tikzpicture}
+\begin{tikzpicture}[dtz dark]\body\end{tikzpicture}
+\end{document}
