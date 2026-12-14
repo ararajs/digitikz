@@ -48,4 +48,51 @@
 \begin{document}
 \begin{tikzpicture}\body\end{tikzpicture}
 \begin{tikzpicture}[dtz dark]\body\end{tikzpicture}
+% Arrays and notes on layers: [front] dff array, [back] stack, [back] text note
+\begin{tikzpicture}
+  % parts behind the wires
+  \begin{scope}[shift={(3,-5)}, name prefix=Q-]  % stack of 3 dff
+    \draw[dtz part, fill={rgb,255:red,252;green,211;blue,77}, fill opacity=0.6] (-0.51,-0.76) -- (0.99,-0.76) -- (0.99,1.24) -- (-0.51,1.24) -- cycle;
+    \draw[dtz part, fill={rgb,255:red,252;green,211;blue,77}, fill opacity=0.6] (-0.63,-0.88) -- (0.87,-0.88) -- (0.87,1.12) -- (-0.63,1.12) -- cycle;
+    \draw[dtz part, fill={rgb,255:red,252;green,211;blue,77}, fill opacity=0.6] (-0.75,-1) -- (0.75,-1) -- (0.75,1) -- (-0.75,1) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.62,0.5) {D};
+    \node[dtz txt, anchor=east] at (0.62,0.5) {Q};
+    \draw[dtz line] (-0.75,-0.35) -- (-0.55,-0.5) -- (-0.75,-0.65);
+    \node[dtz lbl, anchor=south] at (0.12,1.29) {q[2:0]};
+    \node[dtz txt, anchor=south west] at (1.04,-0.76) {$\times$3};
+    \coordinate (d) at (-0.75,0.5);
+    \coordinate (clk) at (-0.75,-0.5);
+    \coordinate (q) at (0.75,0.5);
+  \end{scope}
+  \node[dtz note] at (3,-5.5) {note behind};
+  % parts
+  \pic (a) at (0,1.5) {inpin={a}};
+  \pic (o) at (7,1.5) {outpin={o}};
+  \pic (b) at (0,-4.5) {inpin={b}};
+  \pic (p) at (7,-4.5) {outpin={p}};
+  % wires
+  \draw[dtz wire] (a-p) -- (o-p);
+  \draw[dtz wire, draw={rgb,255:red,225;green,29;blue,72}] (b-p) -- (p-p);
+  % parts over the wires
+  \begin{scope}[shift={(3,1)}, name prefix=R0-]  % dff R0
+    \draw[dtz part, fill={rgb,255:red,147;green,197;blue,253}, fill opacity=0.6] (-0.75,-1) -- (0.75,-1) -- (0.75,1) -- (-0.75,1) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.62,0.5) {D};
+    \node[dtz txt, anchor=east] at (0.62,0.5) {Q};
+    \draw[dtz line] (-0.75,-0.35) -- (-0.55,-0.5) -- (-0.75,-0.65);
+    \node[dtz lbl, anchor=south] at (0,1.05) {r[0]};
+    \coordinate (d) at (-0.75,0.5);
+    \coordinate (clk) at (-0.75,-0.5);
+    \coordinate (q) at (0.75,0.5);
+  \end{scope}
+  \begin{scope}[shift={(3,-2)}, name prefix=R1-]  % dff R1
+    \draw[dtz part, fill={rgb,255:red,147;green,197;blue,253}, fill opacity=0.6] (-0.75,-1) -- (0.75,-1) -- (0.75,1) -- (-0.75,1) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.62,0.5) {D};
+    \node[dtz txt, anchor=east] at (0.62,0.5) {Q};
+    \draw[dtz line] (-0.75,-0.35) -- (-0.55,-0.5) -- (-0.75,-0.65);
+    \node[dtz lbl, anchor=south] at (0,1.05) {r[1]};
+    \coordinate (d) at (-0.75,0.5);
+    \coordinate (clk) at (-0.75,-0.5);
+    \coordinate (q) at (0.75,0.5);
+  \end{scope}
+\end{tikzpicture}
 \end{document}

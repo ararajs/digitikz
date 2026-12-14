@@ -150,7 +150,7 @@ pll  PLL0 at (0,-2)
 block ALU at (8,1) "ALU" in:a,b,>clk out:y top:op bot:flag size 3x2
 mux2 MX1 at (6,0) [rot=90]                % turn 90° counter-clockwise (also 180, 270); add mirror to flip left-right
 dff  FF9 at (9,0) [mirror]                % data flows right-to-left; text stays upright</pre>
-  Block ports are listed per side; a leading <code>&gt;</code> marks a clock input (draws the triangle), and a leading <code>~</code> draws a bar over the name for an active-low pin. <code>~rst</code> is still wired as <code>.rst</code>, and the two work together, as in <code>&gt;~clk</code>. Ranges make wide blocks short to write:
+  Block ports are listed per side. A range with a parameter, like <code>d[DATA_W-1:0]</code>, is one bus port, wired as <code>.d</code> and labelled in full. A leading <code>&gt;</code> marks a clock input (draws the triangle), and a leading <code>~</code> draws a bar over the name for an active-low pin. <code>~rst</code> is still wired as <code>.rst</code>, and the two work together, as in <code>&gt;~clk</code>. Ranges make wide blocks short to write:
 <pre>block CORE at (0,0) "core" in:>clk,addr[0:31],wdata[31:0] out:rdata[31:0] top:irq[0:7]
 wire CPU.rdata[*] -> CORE.wdata[*]       % every port named rdata&lt;n&gt;, one wire each, matched in order
 wire CPU.d[0:7] -> CORE.addr[8:15]       % any equal-length ranges</pre>
@@ -163,15 +163,16 @@ wire MX0.y -> R0.d [color=#7c3aed, opacity=70]                       % wire colo
 <pre>block G at (3,0) "glass" in:x out:y [fill=#93c5fd, opacity=30, front]   % this part covers normal wires
 wire a -> o [back]                                                    % this wire goes behind parts
 wire c -> d [front]                                                   % this wire goes over everything</pre>
-  Wires are drawn over parts, and auto-routed wires go around parts rather than through them. <code>back</code> and <code>front</code> move a part or a wire down or up a layer. Bottom to top: back parts, back wires, parts, wires, front parts, front wires. A wire and a part on layers you chose may cross, so the router lets them and the layout check stays quiet. Select a part or wire to set its Layer from the panel next to the colour pickers.
+  Wires are drawn over parts, and auto-routed wires go around parts rather than through them. <code>back</code> and <code>front</code> move a part or a wire down or up a layer. Bottom to top: back parts, back wires, parts, wires, front parts, front wires. A wire and a part on layers you chose may cross, so the router lets them and the layout check stays quiet. It works on every kind of part, on arrays and stacks (the whole array moves), and on text notes, which sit on top unless you give them <code>back</code>. Select a part or wire to set its Layer from the panel next to the colour pickers.
   <h4>Arrays</h4>
 <pre>array dff  R x4 at (5,1)                    % R0..R3 stacked downwards, spaced by the part's size
-array mux2 M x4 at (2,1.5) "mux{i}"         % {i} becomes the index; without it, "[i]" is appended
+array mux2 M x4 at (2,1.5) "mux{i}"         % {i} or [i] becomes the index; with neither, [index] is appended
 array dff  P x3 at (0,0) [dir=right, pitch=3] % dir = down | up | right | left; pitch overrides the spacing
 wire M[*].y -> R[*].d [bus=8]               % element by element: M0.y->R0.d, M1.y->R1.d, ...
 wire clk -> R[*].clk                        % one driver to every element (shared trunk + dots)
 wire R[0:1].q -> X.a, Y.a                   % a sub-range; R[2].q is just R2.q</pre>
-  <pre>array dff  R x8 at (5,1) "q_reg" [stack]   % ONE symbol for all 8: shadows, ×8, label q_reg[7:0]; wire R.d, R.q as buses</pre>
+  <pre>array dff  R x8 at (5,1) "q_reg" [stack]   % ONE symbol for all 8: shadows, ×8, label q_reg[7:0]; wire R.d, R.q as buses
+array dff  P xNUM_FLOPS at (8,1) "pipe"     % a parameter count is always a stack: ×NUM_FLOPS, label pipe[NUM_FLOPS-1:0]</pre>
   Any part type (blocks too) can be an array. Each element is an ordinary part (<code>R0</code>, <code>R1</code>, …), and dragging any of them moves the whole array.
   <h4>Wires</h4>
 <pre>wire MX0.y -> FF1.d                 % port to port
@@ -369,12 +370,13 @@ function textW(s, sz) {
 }
 // Smallest block that fits its ports at the 0.5 pitch AND keeps every port
 // name clear of the centred label (rounded up to 0.5 so ports stay on grid).
-const widest = l => l.length ? Math.max(...l.map(p => textW(p.n, 's'))) : 0;
+const portText = p => p.show || p.n;   // what a block port shows: its name, or its parameter range
+const widest = l => l.length ? Math.max(...l.map(p => textW(portText(p), 's'))) : 0;
 // Top/bottom ports sit 0.5 apart: names wider than that are written vertically.
 const vertNames = l => l.length > 1 && widest(l) > 0.45;
 function blockNeed(it) {
   const L = it.in || [], R = it.out || [], T = it.top || [], B = it.bot || [];
-  const span = list => list.reduce((m, p) => Math.max(m, (p.clk ? 0.27 : 0.1) + textW(p.n, 's')), 0);
+  const span = list => list.reduce((m, p) => Math.max(m, (p.clk ? 0.27 : 0.1) + textW(portText(p), 's')), 0);
   const lab = textW(labelOf(it), 'n'), side = Math.max(span(L), span(R));
   const up = n => Math.ceil(n * 2 - 1e-9) / 2, nTB = Math.max(T.length, B.length);
   const vT = vertNames(T), vB = vertNames(B);
@@ -394,7 +396,7 @@ function blockShape(it) {
   const prims = [rect(-W / 2, -H / 2, W / 2, H / 2)], ports = {};
   const off = (n, i) => ((n - 1) / 2 - i) * 0.5;
   // port name text; bar = drawn with an overline (active low)
-  const pt = (p, x, y, a) => p.bar ? { ...txt(p.n, x, y, a), bar: true } : txt(p.n, x, y, a);
+  const pt = (p, x, y, a) => p.bar ? { ...txt(portText(p), x, y, a), bar: true } : txt(portText(p), x, y, a);
   Lp.forEach((p, i) => { const y = off(Lp.length, i); ports[p.n] = { x: -W / 2, y, dir: 'l' }; if (p.clk) prims.push(clkL(-W / 2, y)); prims.push(pt(p, -W / 2 + (p.clk ? 0.27 : 0.1), y, 'w')); });
   Rp.forEach((p, i) => { const y = off(Rp.length, i); ports[p.n] = { x: W / 2, y, dir: 'r' }; if (p.clk) prims.push(clkR(W / 2, y)); prims.push(pt(p, W / 2 - (p.clk ? 0.27 : 0.1), y, 'e')); });
   // Vertical names read bottom-to-top: top names end at the top edge, bottom names start at the bottom edge.
@@ -442,7 +444,7 @@ function stackShape(it) {
   const [bx1, by1, bx2, by2] = base.box;
   const prims = [movePrim(outline, 2 * D, 2 * D), movePrim(outline, D, D),
     ...base.prims.map(p => p.label && p.at[1] > 0 ? movePrim(p, D, 2 * D) : p),
-    txt(`$\\times$${it.stack}`, bx2 + 2 * D + 0.05, by1 + 2 * D, 'sw')];
+    txt('$\\times$' + String(it.stack).replace(/[_&%#]/g, '\\$&'), bx2 + 2 * D + 0.05, by1 + 2 * D, 'sw')];
   return { prims, ports: base.ports, box: [bx1, by1, bx2 + 2 * D, by2 + 2 * D], W: base.W, H: base.H };
 }
 const NAMED = new Set(['in', 'out', 'pad', 'block']);   // parts labelled with their own name by default
@@ -509,6 +511,9 @@ function splitWire(tk) {
   if (need && (chain.length || dests.length)) throw Error('wire ends with -> or ,');
   return { chain, dests, opts, label };
 }
+// Array element label: {i} or [i] in the label becomes the index (or the bit range of a
+// stack); with neither, [index] goes on the end. "q_reg[i]" -> q_reg[0], q_reg[1], ...
+const arrLabel = (t, v) => t.includes('{i}') ? t.split('{i}').join(v) : t.includes('[i]') ? t.split('[i]').join(`[${v}]`) : `${t}[${v}]`;
 function parseStmt(tk) {
   if (tk[0].t !== 'w') throw Error('a line starts with a keyword, e.g. dff, wire, block');
   const kw = tk[0].v;
@@ -525,7 +530,13 @@ function parseStmt(tk) {
   if (kw === 'text') {
     const s = tk.find(t => t.t === 'str'), p = tk.find(t => t.t === 'pt');
     if (!s || !p) throw Error('text "note" at (x,y)');
-    return { kind: 'text', s: s.v, x: p.x, y: p.y };
+    const it = { kind: 'text', s: s.v, x: p.x, y: p.y };
+    for (const t of tk) if (t.t === 'opt') for (let o of t.v.split(',')) {
+      o = o.trim(); if (!o) continue;
+      if (o === 'front' || o === 'back') { it.front = o === 'front'; it.back = o === 'back'; }
+      else throw Error(`unknown text option "${o}" (front, back)`);
+    }
+    return it;
   }
   if (kw === 'region') {
     const s = tk.find(t => t.t === 'str'), p = tk.filter(t => t.t === 'pt');
@@ -540,17 +551,19 @@ function parseStmt(tk) {
     if (!type || !(SH[type] || type === 'block')) throw Error('array <type> <NAME> x<count> at (x,y), e.g. array dff R x4 at (0,0)');
     const name = tk[2] && tk[2].t === 'w' ? tk[2].v : null;
     if (!name || !ID_RE.test(name)) throw Error(`array needs a name: array ${type} R x4 at (0,0)`);
-    const cnt = tk[3] && tk[3].t === 'w' && /^x(\d+)$/.exec(tk[3].v);
-    if (!cnt || +cnt[1] < 1 || +cnt[1] > 64) throw Error('array count looks like x4 (1 to 64)');
-    const n = +cnt[1], rest = [], o = { dir: 'down', pitch: null }, fwd = [];
+    // Count: a number (x4), or a parameter (xNUM_FLOPS), which can only be drawn as a stack.
+    const cnt = tk[3] && tk[3].t === 'w' && /^x(\d+|[A-Za-z_]\w*)$/.exec(tk[3].v);
+    const param = cnt && !/^\d+$/.test(cnt[1]);
+    if (!cnt || (!param && (+cnt[1] < 1 || +cnt[1] > 64))) throw Error('array count looks like x4 (1 to 64) or xNUM for a parameter');
+    const n = param ? cnt[1] : +cnt[1], rest = [], o = { dir: 'down', pitch: null, stack: param }, fwd = [];
     for (const t of tk.slice(4)) {
       if (t.t !== 'opt') { rest.push(t); continue; }
       for (let s of t.v.split(',')) {
         s = s.trim(); if (!s) continue;
         if (s === 'stack') { o.stack = true; continue; }
-        if (/^rot\s*=|^(mirror|flip)$|^(edge|fill|opacity)\s*=/.test(s)) { fwd.push(s); continue; }   // orientation and colour belong to each element
+        if (/^rot\s*=|^(mirror|flip|front|back)$|^(edge|fill|opacity)\s*=/.test(s)) { fwd.push(s); continue; }   // orientation, colour and layer belong to each element
         const m = /^(dir|pitch)\s*=\s*(.+)$/.exec(s);
-        if (!m) throw Error(`unknown array option "${s}" (stack, dir=down|up|right|left, pitch=N, rot=90, mirror)`);
+        if (!m) throw Error(`unknown array option "${s}" (stack, dir=down|up|right|left, pitch=N, rot=90, mirror, front, back, edge=, fill=, opacity=)`);
         if (m[1] === 'dir') { o.dir = m[2].trim(); if (!['down', 'up', 'right', 'left'].includes(o.dir)) throw Error('dir is down, up, right or left'); }
         else { o.pitch = +m[2]; if (!(o.pitch > 0)) throw Error('pitch must be a positive number'); }
       }
@@ -559,8 +572,8 @@ function parseStmt(tk) {
     if (o.stack) {
       // One symbol standing for all N: shadows behind, ×N, label gets the bit range.
       const it = parseStmt([{ t: 'w', v: type }, { t: 'w', v: name }, ...rest]);
-      const rng = `${n - 1}:0`;
-      if (it.label != null) it.label = it.label.includes('{i}') ? it.label.split('{i}').join(rng) : `${it.label}[${rng}]`;
+      const rng = param ? `${n}-1:0` : `${n - 1}:0`;
+      if (it.label != null) it.label = arrLabel(it.label, rng);
       it.stack = n; delete it._sh;
       return it;
     }
@@ -573,7 +586,7 @@ function parseStmt(tk) {
     return Array.from({ length: n }, (_, i) => {
       const it = { ...base, id: name + i, x: base.x + step[0] * pitch * i, y: base.y + step[1] * pitch * i, arr: { name, i, n, pitch, dir: o.dir } };
       delete it._sh;
-      if (tmpl != null) it.label = tmpl.includes('{i}') ? tmpl.split('{i}').join(i) : `${tmpl}[${i}]`;
+      if (tmpl != null) it.label = arrLabel(tmpl, i);
       return it;
     });
   }
@@ -600,7 +613,10 @@ function parseStmt(tk) {
               for (let i = a; a <= b ? i <= b : i >= b; i += a <= b ? 1 : -1) out.push({ n: r[1] + i, clk, bar });
               return out;
             }
-            if (!ID_RE.test(n)) throw Error(`bad port name "${p}" (use a name, or a range like d[0:7])`);
+            // A range with a parameter (d[DATA_W-1:0], q[N:1]) is one bus port: wired as .d, labelled in full.
+            const sym = /^([A-Za-z_]\w*)\[([^\[\]:]+):([^\[\]:]+)\]$/.exec(n);
+            if (sym) return [{ n: sym[1], clk, bar, show: n }];
+            if (!ID_RE.test(n)) throw Error(`bad port name "${p}" (use a name, a range like d[0:7], or a parameter range like d[W-1:0])`);
             return [{ n, clk, bar }];
           });
           continue;
@@ -657,7 +673,7 @@ function parse(src) {
   // Range ends: R[*].clk, R[0:3].d, R[2].q. One driver to a range fans out;
   // a range to a range of the same size connects element by element.
   const arrays = new Map();
-  for (const it of items) if (it.arr) arrays.set(it.arr.name, it.arr.n); else if (it.stack) arrays.set(it.id, -it.stack);   // negative = stacked symbol
+  for (const it of items) if (it.arr) arrays.set(it.arr.name, it.arr.n); else if (it.stack) arrays.set(it.id, -1);   // negative = stacked symbol
   const all = [];
   for (const it of items) {
     if (it.kind !== 'wire' || !it.pts.some(p => p.ref && p.ref.includes('['))) { all.push(it); continue; }
@@ -696,7 +712,7 @@ function expandRef(p, arrays, ids) {
   if (!m) throw Error(`can't read "${p.ref}": use NAME[*].port, NAME[0:3].port or NAME[2].port`);
   const n = arrays.get(m[1]);
   if (n == null) throw Error(`no array named "${m[1]}"`);
-  if (n < 0) throw Error(`${m[1]} is a stacked symbol (one part): wire to ${m[1]}${m[3] || '.port'} as a bus, e.g. [bus=${-n}]`);
+  if (n < 0) { const st = ids.get(m[1]); throw Error(`${m[1]} is a stacked symbol (one part): wire to ${m[1]}${m[3] || '.port'} as a bus, e.g. [bus=${st ? st.stack : 'N'}]`); }
   let idx;
   if (m[2] === '*') idx = [...Array(n).keys()];
   else {
@@ -849,15 +865,17 @@ function computeRoutes(model) {
 }
 // Drawing layers, bottom to top. back / front work on parts and wires alike:
 // 0 back parts, 1 back wires, 2 parts, 3 wires (then junction dots), 4 front parts, 5 front wires.
-const LAYER = it => it.kind === 'part' ? (it.back ? 0 : it.front ? 4 : 2) : (it.opts.back ? 1 : it.opts.front ? 5 : 3);
+// Text notes sit on top of everything; a [back] note goes behind the normal parts.
+const LAYER = it => it.kind === 'part' ? (it.back ? 0 : it.front ? 4 : 2) : it.kind === 'text' ? (it.back ? 1.5 : 6) : (it.opts.back ? 1 : it.opts.front ? 5 : 3);
 // A wire may cross this part on purpose (they're on different layers by choice), so routing and the
 // layout check leave that crossing alone.
 const layerName = it => { const o = it.kind === 'part' ? it : it.opts; return o.back ? 'back' : o.front ? 'front' : 'normal'; };
 const crossesOk =(w, it) => w.opts.back || w.opts.front || it.back || it.front;
-function layered(parts, wires, partFn, wireFn, dotsFn) {
+function layered(parts, wires, partFn, wireFn, dotsFn, notes = [], noteFn = () => {}) {
   const L = [...parts.map(it => ({ z: LAYER(it), draw: () => partFn(it) })),
              ...wires.map((r, i) => ({ z: LAYER(r.w), draw: () => wireFn(r, i) })),
-             { z: 3.5, draw: dotsFn }];
+             { z: 3.5, draw: dotsFn },
+             ...notes.map(t => ({ z: LAYER(t), draw: () => noteFn(t) }))];
   return L.map((e, i) => ({ ...e, i })).sort((a, b) => a.z - b.z || a.i - b.i);
 }
 // First part a polyline runs through (or within CLEAR of), skipping the
@@ -1065,6 +1083,8 @@ function lint(model, routes) {
   }
   for (const r of routes.wires) if (r.lab && r.lab.score >= 20)
     W.push({ line: r.w.line, msg: `no clear spot for net label "${r.w.label}": give the wire a longer straight run, or try [label=start|mid|end]` });
+  for (const r of routes.wires) if (r.bus && r.bus.score >= 20)
+    W.push({ line: r.w.line, msg: `no clear spot for bus width "${r.w.opts.bus}": give the wire a longer straight run, or space the parts out` });
   return W.sort((a, b) => a.line - b.line);
 }
 function firstDir(pts) {
@@ -1074,7 +1094,8 @@ function firstDir(pts) {
 // Decorations near the source: bus slash plus width, and the net label.
 function decorations(r) {
   const { ux, uy, len } = firstDir(r.pts), [x0, y0] = r.pts[0], horiz = Math.abs(ux) > 0.5, o = {};
-  if (r.w.opts.bus) {
+  if (r.w.opts.bus && r.bus) o.bus = r.bus;            // placed by placeLabels
+  else if (r.w.opts.bus) {
     // Put the slash just past the driver's outline (stack shadows reach beyond the port).
     let clear = 0;
     const src = r.w.ends[0].id && model.ids.get(r.w.ends[0].id);
@@ -1084,7 +1105,8 @@ function decorations(r) {
       clear = Math.max(0, clear);
     }
     const t = Math.min(Math.max(0.2, clear + 0.15), len < 0.4 ? len / 2 : Math.max(0.2, len / 2));
-    o.bus = { ox: ux * t - 0.08, oy: uy * t - 0.12, x: x0 + ux * t, y: y0 + uy * t, anchor: horiz ? 's' : 'w' };
+    const x = x0 + ux * t, y = y0 + uy * t;
+    o.bus = { x, y, tx: x + 0.08, ty: y + 0.12, anchor: horiz ? 's' : 'w' };
   }
   if (r.lab) o.label = r.lab;
   return o;
@@ -1111,15 +1133,42 @@ function placeLabels(model, wires) {
     if (it.kind === 'text') softBoxes.push(boxAt(it.x, it.y, 'c', disp(it.s).length * 0.17, 0.32));
     if (it.kind === 'region') segs.push([[it.x1, it.y1], [it.x2, it.y1]], [[it.x2, it.y1], [it.x2, it.y2]], [[it.x1, it.y2], [it.x2, it.y2]], [[it.x1, it.y1], [it.x1, it.y2]]);
   }
+  for (const r of wires) for (let i = 1; i < r.pts.length; i++) segs.push([r.pts[i - 1], r.pts[i]]);
+  const segBox = ([p, q]) => [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])];
+  // Bus marks: a slash on the wire and its width beside it. The width can be a long
+  // parameter (DATA_W, ADDR_WIDTH+1), so try spots along every straight run, near the
+  // driver first, with the text measured, and take the one that collides least.
   for (const r of wires) {
-    for (let i = 1; i < r.pts.length; i++) segs.push([r.pts[i - 1], r.pts[i]]);
-    const d = decorations(r);
-    if (d.bus) {
-      const bx = d.bus.x, by = d.bus.y, tw = 0.13 * String(r.w.opts.bus).length;
-      softBoxes.push([bx - 0.1, by - 0.14, bx + 0.1, by + 0.14]);                                    // the slash
-      softBoxes.push(d.bus.anchor === 's' ? [bx + 0.08 - tw / 2, by + 0.12, bx + 0.08 + tw / 2, by + 0.4]  // width above
-                                          : [bx + 0.08, by, bx + 0.08 + tw, by + 0.26]);                // width beside
+    r.bus = null;
+    if (!r.w.opts.bus) continue;
+    const tw = textW(r.w.opts.bus, 's') + 0.06, th = 0.26, P = r.pts;
+    let best = null, walked = 0;
+    for (let i = 0; i < P.length - 1; i++) {
+      const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (L < 1e-6) continue;
+      const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, horiz = Math.abs(uy) < 1e-6;
+      const ts = []; for (let t = 0.2; t <= L - 0.15 + 1e-9; t += 0.125) ts.push(t);
+      if (!ts.length) ts.push(L / 2);                    // short run: mid-way, scored like the rest
+      for (const t of ts) {
+        const x = a[0] + ux * t, y = a[1] + uy * t, slash = [x - 0.1, y - 0.14, x + 0.1, y + 0.14];
+        // Text: above/below a horizontal run, right/left of a vertical one.
+        // Centred on the slash first; then starting or ending at it, so long names fit short runs.
+        const spots = horiz ? [['s', x + 0.08, y + 0.12, 0], ['n', x - 0.08, y - 0.12, 0.3],
+                               ['sw', x + 0.1, y + 0.1, 0.15], ['se', x - 0.06, y + 0.1, 0.2], ['nw', x + 0.06, y - 0.1, 0.4], ['ne', x - 0.1, y - 0.1, 0.45]]
+                            : [['w', x + 0.1, y + 0.12, 0], ['e', x - 0.1, y - 0.12, 0.3]];
+        for (const [anc, tx, ty, pref] of spots) {
+          const B = boxAt(tx, ty, anc, tw, th);
+          let s = pref + (horiz ? 0 : 1) + 0.25 * (walked + t);
+          for (const pb of partBoxes) { if (overlap(B, pb, 0.02)) s += 100; if (overlap(slash, pb, 0.05)) s += 100; }
+          for (const sb of softBoxes) if (overlap(B, sb, 0.02) || overlap(slash, sb, 0)) s += 50;
+          for (const sg of segs) if (overlap(B, segBox(sg), -0.01)) s += 20;
+          if (!best || s < best.score) best = { score: s, x, y, tx, ty, anchor: anc, box: B, slash };
+        }
+      }
+      walked += L;
     }
+    if (!best) continue;                                 // zero-length wire: nothing to mark
+    r.bus = best; softBoxes.push(best.box, best.slash);
   }
   for (const r of wires) {
     r.lab = null;
@@ -1224,8 +1273,11 @@ function tikzPicture(model, routes, theme = ($('#expTheme') || {}).value || 'lig
     const w = r.w, paint = (w.opts.color ? `, draw=${texColor(w.opts.color)}` : '') + (w.opts.opacity != null ? `, draw opacity=${fmt(w.opts.opacity / 100)}` : '');
     const st = [w.opts.bus ? 'dtz bus' : 'dtz wire', ...w.opts.extra].join(', ') + paint;
     o.push(`  \\draw[${st}] ${r.tk};`);
-    const d = decorations(r), base = w.ends[0].tikz;
-    if (d.bus) o.push(`  \\draw[dtz wire${paint}] ($${base}+(${fmt(d.bus.ox)},${fmt(d.bus.oy)})$) -- ++(0.16,0.24) node[dtz txt, anchor=${ANCH[d.bus.anchor]}] {${texEsc(w.opts.bus)}};`);
+    const d = decorations(r);
+    if (d.bus) {
+      o.push(`  \\draw[dtz wire${paint}] ${P2(d.bus.x - 0.08, d.bus.y - 0.12)} -- ++(0.16,0.24);`);
+      o.push(`  \\node[dtz txt, anchor=${ANCH[d.bus.anchor]}] at ${P2(d.bus.tx, d.bus.ty)} {${texEsc(w.opts.bus)}};`);
+    }
     if (d.label) o.push(`  \\node[dtz txt, anchor=${ANCH[d.label.anchor]}] at ${P2(d.label.x, d.label.y)} {${texEsc(w.label)}};`);
   };
   const partTikz = it => {
@@ -1245,11 +1297,11 @@ function tikzPicture(model, routes, theme = ($('#expTheme') || {}).value || 'lig
   const dotsTikz = () => { for (const [x, y] of dots) o.push(`  \\fill[dtz dot] ${P2(x, y)} circle[radius=1.4pt];`); };
   const HEAD = { 0: 'parts behind the wires', 1: 'wires behind the parts', 2: 'parts', 3: 'wires', 4: 'parts over the wires', 5: 'wires over the parts' };
   let lastZ = null;
-  for (const { z, draw } of layered(parts, routes.wires, partTikz, wireTikz, dotsTikz)) {
+  const noteTikz = t => o.push(`  \\node[dtz note] at ${P2(t.x, t.y)} {${texEsc(t.s)}};`);
+  for (const { z, draw } of layered(parts, routes.wires, partTikz, wireTikz, dotsTikz, I.filter(i => i.kind === 'text'), noteTikz)) {
     if (z !== lastZ && HEAD[z]) o.push(`  % ${HEAD[z]}`);
     lastZ = z; draw();
   }
-  for (const t of I.filter(i => i.kind === 'text')) o.push(`  \\node[dtz note] at ${P2(t.x, t.y)} {${texEsc(t.s)}};`);
   o.push('\\end{tikzpicture}');
   return o.join('\n');
 }
@@ -1313,7 +1365,7 @@ function contentSVG() {
     const arr = w.opts.extra.some(e => e === '->' || e === '-latex' || e === '-stealth') ? ' marker-end="url(#arr)"' : '';
     let dec = '';
     const d = decorations(r);
-    if (d.bus) dec += `<line x1="${fmt((d.bus.x - 0.08) * S)}" y1="${fmt(-(d.bus.y - 0.12) * S)}" x2="${fmt((d.bus.x + 0.08) * S)}" y2="${fmt(-(d.bus.y + 0.12) * S)}" stroke="${col}"${wop} stroke-width="1"/>` + svgText(w.opts.bus, (d.bus.x + 0.08) * S, -(d.bus.y + 0.12) * S, d.bus.anchor, 's');
+    if (d.bus) dec += `<line x1="${fmt((d.bus.x - 0.08) * S)}" y1="${fmt(-(d.bus.y - 0.12) * S)}" x2="${fmt((d.bus.x + 0.08) * S)}" y2="${fmt(-(d.bus.y + 0.12) * S)}" stroke="${col}"${wop} stroke-width="1"/>` + svgText(w.opts.bus, d.bus.tx * S, -d.bus.ty * S, d.bus.anchor, 's');
     if (d.label) dec += svgText(w.label, d.label.x * S, -d.label.y * S, d.label.anchor, 's');
     // Every straight piece of the wire is a drag handle that moves sideways.
     let tr = '';
@@ -1329,8 +1381,8 @@ function contentSVG() {
     for (const [x, y] of routes.autoDots) o += `<circle cx="${fmt(x * S)}" cy="${fmt(-y * S)}" r="2.6" fill="${PAINT.fg}"/>`;
     for (const d of I.filter(i => i.kind === 'dot')) o += `<g class="part${selLine === d.line ? ' sel' : ''}" data-line="${d.line}"><circle cx="${fmt(d.x * S)}" cy="${fmt(-d.y * S)}" r="7" fill="transparent"/><circle cx="${fmt(d.x * S)}" cy="${fmt(-d.y * S)}" r="2.6" fill="${PAINT.fg}" stroke="${PAINT.fg}"/></g>`;
   };
-  for (const { draw } of layered(I.filter(i => i.kind === 'part'), routes.wires, partSVG, wireSVG, dotsSVG)) draw();
-  for (const t of I.filter(i => i.kind === 'text')) o += `<g class="part${selLine === t.line ? ' sel' : ''}" data-line="${t.line}">${svgText(t.s, t.x * S, -t.y * S, 'c', 'n')}</g>`;
+  const noteSVG = t => { o += `<g class="part${selLine === t.line ? ' sel' : ''}" data-line="${t.line}">${svgText(t.s, t.x * S, -t.y * S, 'c', 'n')}</g>`; };
+  for (const { draw } of layered(I.filter(i => i.kind === 'part'), routes.wires, partSVG, wireSVG, dotsSVG, I.filter(i => i.kind === 'text'), noteSVG)) draw();
   return { o, ov };
 }
 function renderSVG() {
