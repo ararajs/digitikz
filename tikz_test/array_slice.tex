@@ -1,0 +1,52 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{digitikz}
+\begin{document}
+\begin{tikzpicture}
+  % parts
+  \pic (A0) at (-1,3.5) {inpin={a0}};
+  \pic (A1) at (-1,0.5) {inpin={a1}};
+  \pic (A2) at (-1,-2.5) {inpin={a2}};
+  \pic (A3) at (-1,-5.5) {inpin={a3}};
+  \pic (B0) at (-1,2.5) {inpin={b0}};
+  \pic (B1) at (-1,-0.5) {inpin={b1}};
+  \pic (B2) at (-1,-3.5) {inpin={b2}};
+  \pic (B3) at (-1,-6.5) {inpin={b3}};
+  \pic (M0) at (2,3) {mux2};
+  \pic (M1) at (2,0) {mux2};
+  \pic (M2) at (2,-3) {mux2};
+  \pic (M3) at (2,-6) {mux2};
+  \pic (R0) at (5,2.5) {dff={q\_reg[0]}};
+  \pic (R1) at (5,-0.5) {dff={q\_reg[1]}};
+  \pic (R2) at (5,-3.5) {dff={q\_reg[2]}};
+  \pic (R3) at (5,-6.5) {dff={q\_reg[3]}};
+  \pic (Q0) at (7,3) {outpin={q0}};
+  \pic (Q1) at (7,0) {outpin={q1}};
+  \pic (Q2) at (7,-3) {outpin={q2}};
+  \pic (Q3) at (7,-6) {outpin={q3}};
+  \pic (clk) at (3,-10) {inpin={clk}};
+  % wires
+  \draw[dtz wire] (A0-p) -- (M0-in0);
+  \draw[dtz wire] (A1-p) -- (M1-in0);
+  \draw[dtz wire] (A2-p) -- (M2-in0);
+  \draw[dtz wire] (A3-p) -- (M3-in0);
+  \draw[dtz wire] (B0-p) -- (M0-in1);
+  \draw[dtz wire] (B1-p) -- (M1-in1);
+  \draw[dtz wire] (B2-p) -- (M2-in1);
+  \draw[dtz wire] (B3-p) -- (M3-in1);
+  \draw[dtz wire] (M0-y) -- (R0-d);
+  \draw[dtz wire] (M1-y) -- (R1-d);
+  \draw[dtz wire] (M2-y) -- (R2-d);
+  \draw[dtz wire] (M3-y) -- (R3-d);
+  \draw[dtz wire] (clk-p) -- ++(0.75,0) |- (R0-clk);
+  \draw[dtz wire] (clk-p) -- ++(0.75,0) |- (R1-clk);
+  \draw[dtz wire] (clk-p) -- ++(0.75,0) |- (R2-clk);
+  \draw[dtz wire] (clk-p) -- ++(0.75,0) |- (R3-clk);
+  \draw[dtz wire] (R0-q) -- (Q0-p);
+  \draw[dtz wire] (R1-q) -- (Q1-p);
+  \draw[dtz wire] (R2-q) -- (Q2-p);
+  \draw[dtz wire] (R3-q) -- (Q3-p);
+  \fill (3.75,-1) circle[radius=1.4pt];
+  \fill (3.75,-4) circle[radius=1.4pt];
+  \fill (3.75,-7) circle[radius=1.4pt];
+\end{tikzpicture}
+\end{document}

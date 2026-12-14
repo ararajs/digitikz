@@ -1,0 +1,139 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{digitikz}
+\begin{document}
+% Exported verbatim from DigiTikZ:
+%   block CSR at (-9,10) "csr" in:a[0:3] out:y[0:3] top:cfg_reg_addr[0:15] bot:irq_status_bit[0:15]
+%   block A at (0,0) "src" out:o[0:63]
+%   block B at (12,-6) "dst" in:i[0:63]
+%   wire A.o[*] -> B.i[*]
+\begin{tikzpicture}
+  % parts
+  \begin{scope}[shift={(-9,10)}, name prefix=CSR-]  % block CSR
+    \draw[dtz part] (-4.5,-2.5) -- (4.5,-2.5) -- (4.5,2.5) -- (-4.5,2.5) -- cycle;
+    \node[dtz txt, anchor=west] at (-4.4,0.75) {a0};
+    \node[dtz txt, anchor=west] at (-4.4,0.25) {a1};
+    \node[dtz txt, anchor=west] at (-4.4,-0.25) {a2};
+    \node[dtz txt, anchor=west] at (-4.4,-0.75) {a3};
+    \node[dtz txt, anchor=east] at (4.4,0.75) {y0};
+    \node[dtz txt, anchor=east] at (4.4,0.25) {y1};
+    \node[dtz txt, anchor=east] at (4.4,-0.25) {y2};
+    \node[dtz txt, anchor=east] at (4.4,-0.75) {y3};
+    \node[dtz txt, anchor=east, rotate=90] at (-3.75,2.42) {cfg\_reg\_addr0};
+    \node[dtz txt, anchor=east, rotate=90] at (-3.25,2.42) {cfg\_reg\_addr1};
+    \node[dtz txt, anchor=east, rotate=90] at (-2.75,2.42) {cfg\_reg\_addr2};
+    \node[dtz txt, anchor=east, rotate=90] at (-2.25,2.42) {cfg\_reg\_addr3};
+    \node[dtz txt, anchor=east, rotate=90] at (-1.75,2.42) {cfg\_reg\_addr4};
+    \node[dtz txt, anchor=east, rotate=90] at (-1.25,2.42) {cfg\_reg\_addr5};
+    \node[dtz txt, anchor=east, rotate=90] at (-0.75,2.42) {cfg\_reg\_addr6};
+    \node[dtz txt, anchor=east, rotate=90] at (-0.25,2.42) {cfg\_reg\_addr7};
+    \node[dtz txt, anchor=east, rotate=90] at (0.25,2.42) {cfg\_reg\_addr8};
+    \node[dtz txt, anchor=east, rotate=90] at (0.75,2.42) {cfg\_reg\_addr9};
+    \node[dtz txt, anchor=east, rotate=90] at (1.25,2.42) {cfg\_reg\_addr10};
+    \node[dtz txt, anchor=east, rotate=90] at (1.75,2.42) {cfg\_reg\_addr11};
+    \node[dtz txt, anchor=east, rotate=90] at (2.25,2.42) {cfg\_reg\_addr12};
+    \node[dtz txt, anchor=east, rotate=90] at (2.75,2.42) {cfg\_reg\_addr13};
+    \node[dtz txt, anchor=east, rotate=90] at (3.25,2.42) {cfg\_reg\_addr14};
+    \node[dtz txt, anchor=east, rotate=90] at (3.75,2.42) {cfg\_reg\_addr15};
+    \node[dtz txt, anchor=west, rotate=90] at (-3.75,-2.42) {irq\_status\_bit0};
+    \node[dtz txt, anchor=west, rotate=90] at (-3.25,-2.42) {irq\_status\_bit1};
+    \node[dtz txt, anchor=west, rotate=90] at (-2.75,-2.42) {irq\_status\_bit2};
+    \node[dtz txt, anchor=west, rotate=90] at (-2.25,-2.42) {irq\_status\_bit3};
+    \node[dtz txt, anchor=west, rotate=90] at (-1.75,-2.42) {irq\_status\_bit4};
+    \node[dtz txt, anchor=west, rotate=90] at (-1.25,-2.42) {irq\_status\_bit5};
+    \node[dtz txt, anchor=west, rotate=90] at (-0.75,-2.42) {irq\_status\_bit6};
+    \node[dtz txt, anchor=west, rotate=90] at (-0.25,-2.42) {irq\_status\_bit7};
+    \node[dtz txt, anchor=west, rotate=90] at (0.25,-2.42) {irq\_status\_bit8};
+    \node[dtz txt, anchor=west, rotate=90] at (0.75,-2.42) {irq\_status\_bit9};
+    \node[dtz txt, anchor=west, rotate=90] at (1.25,-2.42) {irq\_status\_bit10};
+    \node[dtz txt, anchor=west, rotate=90] at (1.75,-2.42) {irq\_status\_bit11};
+    \node[dtz txt, anchor=west, rotate=90] at (2.25,-2.42) {irq\_status\_bit12};
+    \node[dtz txt, anchor=west, rotate=90] at (2.75,-2.42) {irq\_status\_bit13};
+    \node[dtz txt, anchor=west, rotate=90] at (3.25,-2.42) {irq\_status\_bit14};
+    \node[dtz txt, anchor=west, rotate=90] at (3.75,-2.42) {irq\_status\_bit15};
+    \node[dtz lbl] at (0,0) {csr};
+    \coordinate (a0) at (-4.5,0.75);
+    \coordinate (a1) at (-4.5,0.25);
+    \coordinate (a2) at (-4.5,-0.25);
+    \coordinate (a3) at (-4.5,-0.75);
+    \coordinate (y0) at (4.5,0.75);
+    \coordinate (y1) at (4.5,0.25);
+    \coordinate (y2) at (4.5,-0.25);
+    \coordinate (y3) at (4.5,-0.75);
+  \end{scope}
+  \begin{scope}[shift={(0,0)}, name prefix=A-]  % block A
+    \draw[dtz part] (-1,-16.25) -- (1,-16.25) -- (1,16.25) -- (-1,16.25) -- cycle;
+    \foreach \k in {0,...,63} { \node[dtz txt, anchor=east] at (0.9,15.75-0.5*\k) {o\k}; \coordinate (o\k) at (1,15.75-0.5*\k); }
+    \node[dtz lbl] at (0,0) {src};
+  \end{scope}
+  \begin{scope}[shift={(12,-6)}, name prefix=B-]  % block B
+    \draw[dtz part] (-1,-16.25) -- (1,-16.25) -- (1,16.25) -- (-1,16.25) -- cycle;
+    \foreach \k in {0,...,63} { \node[dtz txt, anchor=west] at (-0.9,15.75-0.5*\k) {i\k}; \coordinate (i\k) at (-1,15.75-0.5*\k); }
+    \node[dtz lbl] at (0,0) {dst};
+  \end{scope}
+  % wires: exactly as exported (lane offsets 9.8 down to 0.2)
+  \draw[dtz wire] (A-o0) -- ++(9.8,0) |- (B-i0);
+  \draw[dtz wire] (A-o1) -- ++(9.648,0) |- (B-i1);
+  \draw[dtz wire] (A-o2) -- ++(9.495,0) |- (B-i2);
+  \draw[dtz wire] (A-o3) -- ++(9.343,0) |- (B-i3);
+  \draw[dtz wire] (A-o4) -- ++(9.19,0) |- (B-i4);
+  \draw[dtz wire] (A-o5) -- ++(9.038,0) |- (B-i5);
+  \draw[dtz wire] (A-o6) -- ++(8.886,0) |- (B-i6);
+  \draw[dtz wire] (A-o7) -- ++(8.733,0) |- (B-i7);
+  \draw[dtz wire] (A-o8) -- ++(8.581,0) |- (B-i8);
+  \draw[dtz wire] (A-o9) -- ++(8.429,0) |- (B-i9);
+  \draw[dtz wire] (A-o10) -- ++(8.276,0) |- (B-i10);
+  \draw[dtz wire] (A-o11) -- ++(8.124,0) |- (B-i11);
+  \draw[dtz wire] (A-o12) -- ++(7.971,0) |- (B-i12);
+  \draw[dtz wire] (A-o13) -- ++(7.819,0) |- (B-i13);
+  \draw[dtz wire] (A-o14) -- ++(7.667,0) |- (B-i14);
+  \draw[dtz wire] (A-o15) -- ++(7.514,0) |- (B-i15);
+  \draw[dtz wire] (A-o16) -- ++(7.362,0) |- (B-i16);
+  \draw[dtz wire] (A-o17) -- ++(7.21,0) |- (B-i17);
+  \draw[dtz wire] (A-o18) -- ++(7.057,0) |- (B-i18);
+  \draw[dtz wire] (A-o19) -- ++(6.905,0) |- (B-i19);
+  \draw[dtz wire] (A-o20) -- ++(6.752,0) |- (B-i20);
+  \draw[dtz wire] (A-o21) -- ++(6.6,0) |- (B-i21);
+  \draw[dtz wire] (A-o22) -- ++(6.448,0) |- (B-i22);
+  \draw[dtz wire] (A-o23) -- ++(6.295,0) |- (B-i23);
+  \draw[dtz wire] (A-o24) -- ++(6.143,0) |- (B-i24);
+  \draw[dtz wire] (A-o25) -- ++(5.99,0) |- (B-i25);
+  \draw[dtz wire] (A-o26) -- ++(5.838,0) |- (B-i26);
+  \draw[dtz wire] (A-o27) -- ++(5.686,0) |- (B-i27);
+  \draw[dtz wire] (A-o28) -- ++(5.533,0) |- (B-i28);
+  \draw[dtz wire] (A-o29) -- ++(5.381,0) |- (B-i29);
+  \draw[dtz wire] (A-o30) -- ++(5.229,0) |- (B-i30);
+  \draw[dtz wire] (A-o31) -- ++(5.076,0) |- (B-i31);
+  \draw[dtz wire] (A-o32) -- ++(4.924,0) |- (B-i32);
+  \draw[dtz wire] (A-o33) -- ++(4.771,0) |- (B-i33);
+  \draw[dtz wire] (A-o34) -- ++(4.619,0) |- (B-i34);
+  \draw[dtz wire] (A-o35) -- ++(4.467,0) |- (B-i35);
+  \draw[dtz wire] (A-o36) -- ++(4.314,0) |- (B-i36);
+  \draw[dtz wire] (A-o37) -- ++(4.162,0) |- (B-i37);
+  \draw[dtz wire] (A-o38) -- ++(4.01,0) |- (B-i38);
+  \draw[dtz wire] (A-o39) -- ++(3.857,0) |- (B-i39);
+  \draw[dtz wire] (A-o40) -- ++(3.705,0) |- (B-i40);
+  \draw[dtz wire] (A-o41) -- ++(3.552,0) |- (B-i41);
+  \draw[dtz wire] (A-o42) -- ++(3.4,0) |- (B-i42);
+  \draw[dtz wire] (A-o43) -- ++(3.248,0) |- (B-i43);
+  \draw[dtz wire] (A-o44) -- ++(3.095,0) |- (B-i44);
+  \draw[dtz wire] (A-o45) -- ++(2.943,0) |- (B-i45);
+  \draw[dtz wire] (A-o46) -- ++(2.79,0) |- (B-i46);
+  \draw[dtz wire] (A-o47) -- ++(2.638,0) |- (B-i47);
+  \draw[dtz wire] (A-o48) -- ++(2.486,0) |- (B-i48);
+  \draw[dtz wire] (A-o49) -- ++(2.333,0) |- (B-i49);
+  \draw[dtz wire] (A-o50) -- ++(2.181,0) |- (B-i50);
+  \draw[dtz wire] (A-o51) -- ++(2.029,0) |- (B-i51);
+  \draw[dtz wire] (A-o52) -- ++(1.876,0) |- (B-i52);
+  \draw[dtz wire] (A-o53) -- ++(1.724,0) |- (B-i53);
+  \draw[dtz wire] (A-o54) -- ++(1.571,0) |- (B-i54);
+  \draw[dtz wire] (A-o55) -- ++(1.419,0) |- (B-i55);
+  \draw[dtz wire] (A-o56) -- ++(1.267,0) |- (B-i56);
+  \draw[dtz wire] (A-o57) -- ++(1.114,0) |- (B-i57);
+  \draw[dtz wire] (A-o58) -- ++(0.962,0) |- (B-i58);
+  \draw[dtz wire] (A-o59) -- ++(0.81,0) |- (B-i59);
+  \draw[dtz wire] (A-o60) -- ++(0.657,0) |- (B-i60);
+  \draw[dtz wire] (A-o61) -- ++(0.505,0) |- (B-i61);
+  \draw[dtz wire] (A-o62) -- ++(0.352,0) |- (B-i62);
+  \draw[dtz wire] (A-o63) -- ++(0.2,0) |- (B-i63);
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,54 @@
+# DigiTikZ
+
+Draw digital block diagrams in your browser and get clean TikZ you can drop straight into LaTeX.
+
+> **Note:** It's 100% AI made, and it's for my own use case.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/editor-dark.png">
+  <img alt="The DigiTikZ editor with a gated-clock datapath" src="docs/editor-light.png">
+</picture>
+
+You can drag parts around on the canvas or just type the diagram on the right, whichever is quicker at the time. The two stay in sync, and the TikZ underneath updates as you go.
+
+## What comes out
+
+This is the TikZ the editor exported for the diagram above, compiled with LaTeX. The same figure works on a light or a dark page.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/output-dark.svg">
+  <img alt="The exported TikZ, compiled" src="docs/output-light.svg">
+</picture>
+
+Bigger designs don't take much more typing. Here's a 4-bit mux and register slice with a shared select line and clock:
+
+```
+array in   A x4 at (-1,3.5) "a{i}" [pitch=3]
+array in   B x4 at (-1,2.5) "b{i}" [pitch=3]
+array mux2 M x4 at (2,3) [pitch=3]
+array dff  R x4 at (5,2.5) "q_reg"
+array out  Q x4 at (7,3) "q{i}" [pitch=3]
+in sel at (-1,-10)
+in clk at (3,-11)
+
+wire A[*] -> M[*].in0
+wire B[*] -> M[*].in1
+wire sel -> M[*].sel
+wire M[*].y -> R[*].d
+wire clk -> R[*].clk
+wire R[*].q -> Q[*]
+```
+
+<img alt="4-bit mux and register slice" src="docs/bit-slice.svg" width="420">
+
+## Getting started
+
+Open `digitikz.html` in any browser. There's nothing to install, and your diagrams never leave your computer.
+
+When it looks right, copy the Picture tab into your document and save the digitikz.sty tab next to your `.tex` file, then add `\usepackage{digitikz}`. If you just want a figure on its own, the Standalone tab compiles as it is.
+
+Everything else, like port ranges, arrays, colours, rotating parts and dark mode, is under Syntax & shortcuts in the editor.
+
+## Testing
+
+The editor has a built-in stress test for very large blocks and buses. Add `#stress` to the end of the page address to run it. The `tikz_test` folder has LaTeX files that should all compile with `pdflatex`.

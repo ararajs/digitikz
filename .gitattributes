@@ -1,0 +1,4 @@
+# Store text with LF in the repo whatever the OS; PDFs and images stay binary.
+* text=auto eol=lf
+*.pdf binary
+*.png binary

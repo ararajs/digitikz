@@ -1,0 +1,26 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{digitikz}
+\begin{document}
+\begin{tikzpicture}
+  % parts
+  \pic (RF0) at (0,0) {regfile={rf}};
+  \pic (ADD0) at (4.5,0) {adder={add}};
+  \pic (ALU0) at (7.5,0) {alu={alu}};
+  \pic (CMP0) at (10.5,0) {cmp};
+  \pic (CMP1) at (12.5,0) {cmp={$<$}};
+  \pic (CNT0) at (0,-4.5) {counter={cnt}};
+  \pic (DEC0) at (4,-4.5) {decoder={dec}};
+  \pic (TB0) at (7.5,-4.5) {tribuf={tb}};
+  \pic (clk) at (-2.75,-3) {inpin={clk}};
+  \pic (en) at (6,-2.75) {inpin={en}};
+  % wires
+  \draw[dtz wire] (RF0-rd) -- ++(1.25,0) |- (ADD0-a);
+  \draw[dtz wire] (clk-p) -| (RF0-clk);
+  \draw[dtz wire] (clk-p) -- ++(1,0) |- (CNT0-clk);
+  \draw[dtz wire] (CNT0-q) -- ++(1.25,0) |- (DEC0-a);
+  \draw[dtz wire] (DEC0-y0) -- ++(1,0) |- (TB0-a);
+  \draw[dtz wire] (en-p) -| (TB0-en);
+  \draw[dtz wire] (ADD0-y) -- ++(1,0) |- (ALU0-a);
+  \fill (-1.75,-3) circle[radius=1.4pt];
+\end{tikzpicture}
+\end{document}

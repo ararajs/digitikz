@@ -1,0 +1,1944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DigiTikZ: digital block diagrams to TikZ</title>
+<style>
+  :root{--bg:#f6f7f9;--panel:#fff;--line:#e3e6eb;--ink:#1a1a1a;--mute:#6b7280;--acc:#2563eb;--err:#dc2626;
+        --btn:#fff;--btnh:#fafbfc;--canvas:#fff;--chip:rgba(255,255,255,.85);--out:#fbfbfc;--outink:#333;--code:#f3f4f6;
+        --cur:#eef4ff;--bad:#fff1f1;--warn:#fff8e6;--grid1:#d5d9e0;--grid2:#eceef2;--k:#7c3aed;--s:#047857;--p:#b45309;--pt:#0e7490}
+  body.dark{--bg:#16171a;--panel:#1d1f23;--line:#33363d;--ink:#e6e6e6;--mute:#9aa3b2;--acc:#5b8dff;--err:#f87171;
+        --btn:#24272c;--btnh:#2b2f35;--canvas:#1f2125;--chip:rgba(31,33,37,.85);--out:#191b1e;--outink:#cfd3da;--code:#2a2d33;
+        --cur:#232a3a;--bad:#3a2224;--warn:#3a321e;--grid1:#3a3e46;--grid2:#2a2d33;--k:#b794f6;--s:#4ade80;--p:#f59e0b;--pt:#22d3ee}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+  header{height:44px;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+  header h1{font-size:15px;margin:0 12px 0 0;font-weight:650;letter-spacing:.2px}
+  header h1 span{color:var(--acc)}
+  button,.btn{font:inherit;padding:5px 10px;border:1px solid var(--line);background:var(--btn);border-radius:6px;cursor:pointer;color:var(--ink)}
+  button:hover,.btn:hover{border-color:var(--mute);background:var(--btnh)}
+  select{font:inherit;padding:4px 6px;border:1px solid var(--line);background:var(--btn);color:var(--ink);border-radius:6px}
+  button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+  .sp{flex:1}
+  main{display:flex;height:calc(100% - 44px)}
+  #palette{width:176px;overflow-y:auto;background:var(--panel);border-right:1px solid var(--line);padding:8px}
+  #palette h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--mute);margin:10px 2px 6px}
+  #palette .grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .tile{border:1px solid var(--line);border-radius:6px;padding:4px 2px 2px;text-align:center;cursor:grab;user-select:none;background:var(--btn)}
+  .tile:hover{border-color:var(--acc)}
+  .tile svg{width:100%;height:38px;display:block}
+  .tile div{font-size:11px;color:var(--mute)}
+  #canvasWrap{flex:1;position:relative;overflow:hidden}
+  #cv{width:100%;height:100%;display:block;background:var(--canvas);outline:none;cursor:default}
+  #cv.panning{cursor:grabbing}
+  #status{position:absolute;left:8px;bottom:6px;font:11px ui-monospace,Consolas,monospace;color:var(--mute);background:var(--chip);padding:2px 6px;border-radius:4px;pointer-events:none}
+  #hint{position:absolute;right:8px;bottom:6px;font-size:11px;color:var(--mute);background:var(--chip);padding:2px 6px;border-radius:4px;pointer-events:none}
+  @media (max-width:1150px){#side{width:340px!important}#palette{width:128px!important}.tile svg{height:28px!important}#hint{display:none}}
+  #side{width:470px;display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--panel)}
+  .bar{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid var(--line);font-size:12px;color:var(--mute)}
+  .bar b{color:var(--ink);font-weight:600}
+  #edWrap{position:relative;flex:1 1 55%;min-height:120px;overflow:hidden;border-bottom:1px solid var(--line)}
+  #hl,#ed{position:absolute;inset:0;margin:0;padding:8px 10px;font:12.5px/19px ui-monospace,Consolas,"Cascadia Mono",monospace;white-space:pre;tab-size:2;overflow:auto;border:0}
+  #hl{pointer-events:none;color:var(--ink)}
+  #ed{background:transparent;color:transparent;caret-color:var(--ink);resize:none;outline:none}
+  #ed::selection{background:rgba(37,99,235,.22);color:transparent}
+  #hl .ln{min-height:19px}
+  #hl .ln.cur{background:var(--cur)}
+  #hl .ln.bad{background:var(--bad);text-decoration:underline wavy var(--err) 1px;text-underline-offset:3px}
+  .k{color:var(--k);font-weight:600}.s{color:var(--s)}.c{color:var(--mute);font-style:italic}.p{color:var(--p)}.o{color:var(--acc)}.id{color:var(--ink);font-weight:600}.pt{color:var(--pt)}
+  #errs{max-height:72px;overflow:auto;font-size:12px;border-bottom:1px solid var(--line)}
+  #errs div{padding:3px 10px;color:var(--err);cursor:pointer}
+  #errs div:hover{background:var(--bad)}
+  #errs .ok{color:#059669;cursor:default}
+  #errs .w{color:#b45309}
+  #hl .ln.warn{background:var(--warn)}
+  #out{flex:1 1 45%;min-height:100px;margin:0;padding:8px 10px;font:12px/18px ui-monospace,Consolas,monospace;white-space:pre;overflow:auto;border:0;resize:none;outline:none;background:var(--out);color:var(--outink)}
+  #help{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:9}
+  #help[hidden]{display:none}
+  #stress{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:9}
+  #stress[hidden]{display:none}
+  #stress .card{background:var(--panel);border-radius:10px;width:min(980px,94vw);max-height:88vh;overflow:auto;padding:18px 22px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+  #stress h2{margin:0 0 8px;font-size:17px}
+  #stress table{border-collapse:collapse;width:100%;font-size:12px}
+  #stress td,#stress th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
+  #stress .pass{color:#059669;font-weight:600}#stress .fail{color:var(--err);font-weight:600}
+  #stress .det{color:var(--mute);font:11px/15px ui-monospace,Consolas,monospace;white-space:pre-wrap}
+  #stressSum{margin:0 0 10px;font-size:13px}
+  #help .card{background:var(--panel);border-radius:10px;max-width:760px;max-height:86vh;overflow:auto;padding:18px 22px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+  #help h2{margin:0 0 6px;font-size:17px}
+  #help h4{margin:14px 0 4px}
+  #help pre{background:var(--code);padding:8px 10px;border-radius:6px;font:12px/18px ui-monospace,Consolas,monospace;margin:4px 0;white-space:pre-wrap}
+  #help td{padding:2px 10px 2px 0;vertical-align:top}
+  #help code{font:12px ui-monospace,Consolas,monospace;background:var(--code);padding:0 3px;border-radius:3px}
+  .sel path,.sel circle{stroke:var(--acc)!important}
+  .sel text{fill:var(--acc)}
+  .wire.sel polyline.vis{stroke:var(--acc)!important}
+  .rsz{fill:var(--canvas);stroke:var(--acc);stroke-width:1.5;cursor:nwse-resize}
+  .rsz:hover{fill:var(--acc)}
+  .wend{fill:var(--canvas);stroke:var(--acc);stroke-width:1.5;cursor:move}
+  .wend:hover{fill:var(--acc)}
+  .port{fill:var(--canvas);stroke:var(--mute);stroke-width:1;opacity:.0;cursor:crosshair}
+  #cv:hover .port{opacity:.9}
+  .port:hover,.port.hot{fill:var(--acc);stroke:var(--acc);opacity:1!important}
+  .part{cursor:move}
+  .wire{cursor:pointer}
+  #props{position:absolute;top:8px;right:8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;box-shadow:0 4px 16px rgba(0,0,0,.12);min-width:210px}
+  #props[hidden]{display:none}
+  #props .t{font-weight:600;margin-bottom:6px}
+  #props .r{display:flex;align-items:center;gap:8px;margin:4px 0}
+  #props .r label{width:58px;color:var(--mute)}
+  #props input[type=color]{width:34px;height:22px;padding:0;border:1px solid var(--line);border-radius:4px;background:none;cursor:pointer}
+  #props input[type=range]{flex:1}
+  #props .v{width:30px;text-align:right;font-variant-numeric:tabular-nums}
+  #props .n{color:var(--mute);font-size:11px}
+  #gMinor circle{fill:var(--grid1)} #gMajor path{stroke:var(--grid2)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Digi<span>TikZ</span></h1>
+  <button id="bNew" title="Clear the diagram">New</button>
+  <button id="bOpen" title="Open a .dtz file">Open…</button>
+  <button id="bSave" title="Save the source as a .dtz file">Save .dtz</button>
+  <button id="bSvg" title="Download the canvas as SVG">Export SVG</button>
+  <button id="bFit" title="Zoom to fit (F)">Fit</button>
+  <select id="expTheme" title="Colours used by Export SVG and by the TikZ output">
+    <option value="light">Export: light</option>
+    <option value="dark">Export: dark</option>
+  </select>
+  <span class="sp"></span>
+  <button id="bTheme" title="Switch the editor between light and dark">Dark mode</button>
+  <button id="bHelp">Syntax &amp; shortcuts</button>
+  <input type="file" id="fileIn" accept=".dtz,.txt" hidden>
+</header>
+<main>
+  <aside id="palette"></aside>
+  <section id="canvasWrap">
+    <svg id="cv" tabindex="0" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <pattern id="gMinor" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="0.7" fill="#d5d9e0"/></pattern>
+        <pattern id="gMajor" width="40" height="40" patternUnits="userSpaceOnUse"><rect width="40" height="40" fill="url(#gMinor)"/><path d="M40 0H0V40" fill="none" stroke="#eceef2" stroke-width="1"/></pattern>
+        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>
+      </defs>
+      <g id="world"><rect x="-40000" y="-40000" width="80000" height="80000" fill="url(#gMajor)"/><g id="content"></g><g id="overlay"></g></g>
+    </svg>
+    <div id="status"></div>
+    <div id="props" hidden></div>
+    <div id="hint">drag parts · drag port→port to wire · block corner to resize · R rotate · M mirror · dbl-click to label · Del to delete · wheel to zoom</div>
+  </section>
+  <section id="side">
+    <div class="bar"><b>Source</b> (.dtz) <span class="sp"></span><span id="cnt"></span></div>
+    <div id="edWrap"><pre id="hl"></pre><textarea id="ed" spellcheck="false" wrap="off" autocomplete="off"></textarea></div>
+    <div id="errs"></div>
+    <div class="bar"><b>TikZ</b>
+      <button data-tab="pic" class="on">Picture</button>
+      <button data-tab="tex">Standalone .tex</button>
+      <button data-tab="sty">digitikz.sty</button>
+      <span class="sp"></span>
+      <button id="bCopy">Copy</button><button id="bDl">Download</button>
+    </div>
+    <textarea id="out" readonly wrap="off" spellcheck="false"></textarea>
+  </section>
+</main>
+
+<div id="help" hidden><div class="card">
+  <h2>DigiTikZ syntax</h2>
+  One statement per line. <code>%</code> starts a comment. Coordinates are in TikZ units (1 = 1&nbsp;cm), y points up. Text in quotes becomes the label; <code>_</code>, <code>&amp;</code>, <code>%</code> and <code>#</code> are escaped for you unless the label contains <code>$</code> or <code>\</code>.
+  <h4>Parts</h4>
+<pre>dff  FF1 at (4,1) "q_reg"          % type  NAME  at (x,y)  "label"
+mux2 MX0 at (2,1)
+pll  PLL0 at (0,-2)
+block ALU at (8,1) "ALU" in:a,b,>clk out:y top:op bot:flag size 3x2
+mux2 MX1 at (6,0) [rot=90]                % turn 90° counter-clockwise (also 180, 270); add mirror to flip left-right
+dff  FF9 at (9,0) [mirror]                % data flows right-to-left; text stays upright</pre>
+  Block ports are listed per side; a leading <code>&gt;</code> marks a clock input (draws the triangle). Ranges make wide blocks short to write:
+<pre>block CORE at (0,0) "core" in:>clk,addr[0:31],wdata[31:0] out:rdata[31:0] top:irq[0:7]
+wire CPU.rdata[*] -> CORE.wdata[*]       % every port named rdata&lt;n&gt;, one wire each, matched in order
+wire CPU.d[0:7] -> CORE.addr[8:15]       % any equal-length ranges</pre>
+  Wide buses between two blocks get one lane per bit so the wires never draw on top of each other; top/bottom port names too long for their 0.5 spacing are written vertically. Without <code>size</code>, the block grows to fit its ports, their names and its label.
+  <h4>Colours and dark mode</h4>
+<pre>dff R0 at (5,0.5) "q_reg" [edge=#7c3aed, fill=#c4b5fd, opacity=50]   % outline, fill, fill opacity 0–100 (glass)
+wire MX0.y -> R0.d [color=#7c3aed, opacity=70]                       % wire colour and line opacity 0–100</pre>
+  Select a part or wire to get colour pickers and an opacity slider (top right of the canvas). <b>Dark mode</b> switches the editor; <b>Export: light / dark</b> picks the colours for Export SVG and the TikZ output. In TikZ, dark is just <code>\begin{tikzpicture}[dtz dark]</code>; your own colours stay the same in both.
+  <h4>Arrays</h4>
+<pre>array dff  R x4 at (5,1)                    % R0..R3 stacked downwards, spaced by the part's size
+array mux2 M x4 at (2,1.5) "mux{i}"         % {i} becomes the index; without it, "[i]" is appended
+array dff  P x3 at (0,0) [dir=right, pitch=3] % dir = down | up | right | left; pitch overrides the spacing
+wire M[*].y -> R[*].d [bus=8]               % element by element: M0.y->R0.d, M1.y->R1.d, ...
+wire clk -> R[*].clk                        % one driver to every element (shared trunk + dots)
+wire R[0:1].q -> X.a, Y.a                   % a sub-range; R[2].q is just R2.q</pre>
+  <pre>array dff  R x8 at (5,1) "q_reg" [stack]   % ONE symbol for all 8: shadows, ×8, label q_reg[7:0]; wire R.d, R.q as buses</pre>
+  Any part type (blocks too) can be an array. Each element is an ordinary part (<code>R0</code>, <code>R1</code>, …), and dragging any of them moves the whole array.
+  <h4>Wires</h4>
+<pre>wire MX0.y -> FF1.d                 % port to port
+wire FF1.q -> ALU.a [bus=8] "q"     % bus with width slash and a net label
+wire en -> (3,4) -> CG0.en          % through a waypoint
+wire a.y -> b.a [route=-|, dashed, red, ->]
+wire x.q -> y.d "net" [label=end]       % pin the net name to the start, mid or end segment
+wire FF0.q -> FF1.d, FF2.d, G0.a        % fanout: one driver, several loads (shared trunk + dots)
+wire FF0.q -> FF1.d [x=2.5]             % shift the vertical trunk to x=2.5 (y= for horizontal ones)</pre>
+  <code>route</code> can be <code>--</code>, <code>-|</code> or <code>|-</code>. Anything else in the brackets goes straight to TikZ (<code>dashed</code>, <code>red</code>, <code>-&gt;</code>, …). Single-port parts (<code>in</code>, <code>out</code>, <code>vdd</code>, <code>gnd</code>) can be named without a port.
+  <h4>Annotations</h4>
+<pre>region "clk_core domain" (2,-2) (10,3)
+text "note" at (5,4)
+dot (3,1)</pre>
+  <h4>Part types and ports</h4>
+  <table id="portTable"></table>
+  <h4>Shortcuts</h4>
+  <table>
+    <tr><td>Drag part</td><td>move (snaps to 0.25)</td></tr>
+    <tr><td>Drag from a port to a port</td><td>add a wire; onto a net that already has a driver, it becomes a fanout branch</td></tr>
+    <tr><td>Drag any segment of a wire</td><td>shift it sideways. The auto-routed middle writes <code>x=</code>/<code>y=</code> (fanout branches move together); any other segment turns the wire into a path through waypoints, with a short stub kept at each port</td></tr>
+    <tr><td>Select a wire, drag an end handle onto a port</td><td>re-connect that end</td></tr>
+    <tr><td>Select a block, drag its corner handle</td><td>resize it (writes <code>size WxH</code>, in steps of 0.5)</td></tr>
+    <tr><td>Double-click part / text</td><td>edit label</td></tr>
+    <tr><td>Del / Backspace</td><td>delete the selection (and wires attached to a part)</td></tr>
+    <tr><td>Arrow keys</td><td>nudge the selection</td></tr>
+    <tr><td>R / Shift+R, M</td><td>rotate the selected part 90° counter-clockwise / clockwise, mirror it (writes <code>[rot=90]</code>, <code>[mirror]</code>)</td></tr>
+    <tr><td>Ctrl+Z / Ctrl+Y</td><td>undo / redo</td></tr>
+    <tr><td>Wheel, drag the background</td><td>zoom, pan · <b>F</b> fits the view</td></tr>
+  </table>
+  <h4>Using the output</h4>
+  Put <b>digitikz.sty</b> next to your .tex and add <code>\usepackage{digitikz}</code> once. After that, paste the <b>Picture</b> code, or write the same thing by hand:
+  <code>\pic (FF1) at (4,1) {dff={q\_reg}};</code> creates coordinates <code>(FF1-d)</code>, <code>(FF1-clk)</code> and <code>(FF1-q)</code> for your own <code>\draw</code> commands.
+  <p style="text-align:right;margin:14px 0 0"><button id="bStress" onclick="document.getElementById('help').hidden=true;runStress()">Run stress test</button> <button onclick="document.getElementById('help').hidden=true">Close</button></p>
+</div></div>
+
+<div id="stress" hidden><div class="card">
+  <h2>Stress test: big custom blocks</h2>
+  <div id="stressSum"></div>
+  <table id="stressTab"></table>
+  <p style="text-align:right;margin:14px 0 0"><button onclick="runStress()">Run again</button> <button onclick="document.getElementById('stress').hidden=true">Close</button></p>
+</div></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   DigiTikZ: one source of truth (the .dtz text). The canvas edits the
+   text, and the text drives both the SVG preview and the TikZ export.
+   Every shape is defined once as primitives in TikZ units, so the
+   preview and the TikZ code share the same geometry.
+   ===================================================================== */
+const S = 40, GRID = 0.25;
+const $ = s => document.querySelector(s);
+const fmt = n => { let v = Math.round(n * 1000) / 1000; if (Object.is(v, -0)) v = 0; return String(v); };
+const snap = v => Math.round(v / GRID) * GRID;
+const escH = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const isH = d => d === 'l' || d === 'r';
+
+/* ---------- primitives ---------- */
+const M = (x, y) => ['M', x, y], L = (x, y) => ['L', x, y], C = (a, b, c, d, e, f) => ['C', a, b, c, d, e, f], Z = ['Z'];
+const path = (...s) => ({ path: s });
+const rect = (x1, y1, x2, y2) => path(M(x1, y1), L(x2, y1), L(x2, y2), L(x1, y2), Z);
+const ln = (x1, y1, x2, y2) => path(M(x1, y1), L(x2, y2));
+const circ = (x, y, r) => ({ circle: [x, y, r] });
+const txt = (s, x, y, a = 'c', sz = 's') => ({ text: s, at: [x, y], a, sz });
+const lbl = (x, y, a = 's', sz = 'n') => ({ label: true, at: [x, y], a, sz });
+const clkL = (x, y) => path(M(x, y + 0.15), L(x + 0.2, y), L(x, y - 0.15));
+const clkR = (x, y) => path(M(x, y + 0.15), L(x - 0.2, y), L(x, y - 0.15));
+const ground = (x, y) => [ln(x - 0.2, y, x + 0.2, y), ln(x - 0.12, y - 0.07, x + 0.12, y - 0.07), ln(x - 0.05, y - 0.14, x + 0.05, y - 0.14)];
+
+const SH = {};
+function def(name, o) {
+  const ports = {};
+  for (const [k, v] of Object.entries(o.ports)) ports[k] = { x: v[0], y: v[1], dir: v[2] };
+  SH[name] = Object.assign({ def: '', prefix: 'U', pic: name }, o, { ports, prims: o.prims.flat() });
+}
+
+/* ---------- logic gates (generated) ---------- */
+function bz(a, b, c, d, t) { const u = 1 - t; return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d; }
+function xAtY(p0, s, y) {
+  const f = t => bz(p0[1], s[2], s[4], s[6], t), inc = f(1) > f(0);
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if ((f(m) < y) === inc) lo = m; else hi = m; }
+  return Math.round(bz(p0[0], s[1], s[3], s[5], (lo + hi) / 2) * 1000) / 1000;
+}
+function gate(kind, n) {
+  const h = n === 2 ? 0.5 : 0.75, ys = n === 2 ? [0.25, -0.25] : [0.5, 0, -0.5];
+  const neg = /^(nand|nor|xnor)$/.test(kind);
+  const base = { nand: 'and', nor: 'or', xnor: 'xor' }[kind] || kind;
+  const prims = [], ports = {};
+  let tip, back;
+  if (base === 'and') {
+    prims.push(path(M(-0.5, h), L(0, h), C(0.28, h, 0.5, h * 0.56, 0.5, 0), C(0.5, -h * 0.56, 0.28, -h, 0, -h), L(-0.5, -h), Z));
+    tip = 0.5; back = () => -0.5;
+  } else {
+    const bc = C(-0.3, -h * 0.5, -0.3, h * 0.5, -0.5, h);
+    prims.push(path(M(-0.5, h), C(0, h, 0.3, h * 0.8, 0.55, 0), C(0.3, -h * 0.8, 0, -h, -0.5, -h), bc, Z));
+    tip = 0.55; back = y => xAtY([-0.5, -h], bc, y);
+    if (base === 'xor') {
+      const bc2 = C(-0.4, -h * 0.5, -0.4, h * 0.5, -0.62, h);
+      prims.push(path(M(-0.62, -h), bc2));
+      back = y => xAtY([-0.62, -h], bc2, y);
+    }
+  }
+  ys.forEach((y, i) => { prims.push(ln(-0.75, y, back(y), y)); ports['abc'[i]] = [-0.75, y, 'l']; });
+  if (neg) { prims.push(circ(tip + 0.07, 0, 0.07)); prims.push(ln(tip + 0.14, 0, 0.75, 0)); }
+  else prims.push(ln(tip, 0, 0.75, 0));
+  ports.y = [0.75, 0, 'r'];
+  prims.push(lbl(0, h + 0.05, 's', 's'));
+  return { prefix: 'G', box: [-0.75, -h, 0.75, h], prims, ports };
+}
+for (const k of ['and', 'or', 'xor', 'nand', 'nor', 'xnor']) def(k + '2', gate(k, 2));
+for (const k of ['and', 'or', 'nand', 'nor']) def(k + '3', gate(k, 3));
+def('inv', { prefix: 'G', box: [-0.75, -0.35, 0.75, 0.35], ports: { a: [-0.75, 0, 'l'], y: [0.75, 0, 'r'] },
+  prims: [path(M(-0.4, 0.35), L(0.3, 0), L(-0.4, -0.35), Z), circ(0.37, 0, 0.07), ln(-0.75, 0, -0.4, 0), ln(0.44, 0, 0.75, 0), lbl(0, 0.4, 's', 's')] });
+def('buf', { prefix: 'G', box: [-0.75, -0.35, 0.75, 0.35], ports: { a: [-0.75, 0, 'l'], y: [0.75, 0, 'r'] },
+  prims: [path(M(-0.4, 0.35), L(0.3, 0), L(-0.4, -0.35), Z), ln(-0.75, 0, -0.4, 0), ln(0.3, 0, 0.75, 0), lbl(0, 0.4, 's', 's')] });
+
+/* ---------- sequential & datapath ---------- */
+def('dff', { prefix: 'FF', box: [-0.75, -1, 0.75, 1], ports: { d: [-0.75, 0.5, 'l'], clk: [-0.75, -0.5, 'l'], q: [0.75, 0.5, 'r'] },
+  prims: [rect(-0.75, -1, 0.75, 1), txt('D', -0.62, 0.5, 'w'), txt('Q', 0.62, 0.5, 'e'), clkL(-0.75, -0.5), lbl(0, 1.05)] });
+def('dffr', { prefix: 'FF', box: [-0.75, -1, 0.75, 1], ports: { d: [-0.75, 0.5, 'l'], clk: [-0.75, -0.5, 'l'], q: [0.75, 0.5, 'r'], rst: [0, -1, 'b'] },
+  prims: [rect(-0.75, -1, 0.75, 1), txt('D', -0.62, 0.5, 'w'), txt('Q', 0.62, 0.5, 'e'), txt('R', 0, -0.9, 's'), clkL(-0.75, -0.5), lbl(0, 1.05)] });
+def('latch', { prefix: 'LT', box: [-0.75, -1, 0.75, 1], ports: { d: [-0.75, 0.5, 'l'], en: [-0.75, -0.5, 'l'], q: [0.75, 0.5, 'r'] },
+  prims: [rect(-0.75, -1, 0.75, 1), txt('D', -0.62, 0.5, 'w'), txt('EN', -0.62, -0.5, 'w'), txt('Q', 0.62, 0.5, 'e'), lbl(0, 1.05)] });
+def('icg', { prefix: 'CG', box: [-0.75, -0.75, 0.75, 0.75], ports: { en: [-0.75, 0.25, 'l'], clk: [-0.75, -0.25, 'l'], gclk: [0.75, 0, 'r'] },
+  prims: [rect(-0.75, -0.75, 0.75, 0.75), txt('EN', -0.62, 0.25, 'w'), clkL(-0.75, -0.25), txt('ICG', 0.15, -0.5, 'c'), lbl(0, 0.8)] });
+def('sync', { prefix: 'SY', box: [-0.75, -0.75, 0.75, 0.75], ports: { d: [-0.75, 0.25, 'l'], clk: [-0.75, -0.5, 'l'], q: [0.75, 0.25, 'r'] },
+  prims: [rect(-0.75, -0.75, 0.75, 0.75), ln(-0.75, 0.25, -0.45, 0.25), rect(-0.45, -0.2, -0.1, 0.4), ln(-0.1, 0.25, 0.1, 0.25), rect(0.1, -0.2, 0.45, 0.4), ln(0.45, 0.25, 0.75, 0.25), clkL(-0.75, -0.5), lbl(0, 0.8)] });
+def('fifo', { prefix: 'FIFO', box: [-0.75, -1, 0.75, 1], ports: { din: [-0.75, 0.5, 'l'], wclk: [-0.75, -0.5, 'l'], dout: [0.75, 0.5, 'r'], rclk: [0.75, -0.5, 'r'] },
+  prims: [rect(-0.75, -1, 0.75, 1), rect(-0.3, -0.35, 0.3, 0.35), ln(-0.1, -0.35, -0.1, 0.35), ln(0.1, -0.35, 0.1, 0.35), clkL(-0.75, -0.5), clkR(0.75, -0.5), lbl(0, 1.05)] });
+def('mux2', { prefix: 'MX', box: [-0.5, -1, 0.5, 1], ports: { in0: [-0.5, 0.5, 'l'], in1: [-0.5, -0.5, 'l'], y: [0.5, 0, 'r'], sel: [0, -0.8, 'b'] },
+  prims: [path(M(-0.5, 1), L(0.5, 0.6), L(0.5, -0.6), L(-0.5, -1), Z), txt('0', -0.4, 0.5, 'w'), txt('1', -0.4, -0.5, 'w'), lbl(0, 1.05)] });
+def('mux4', { prefix: 'MX', box: [-0.5, -1.5, 0.5, 1.5], ports: { in0: [-0.5, 0.75, 'l'], in1: [-0.5, 0.25, 'l'], in2: [-0.5, -0.25, 'l'], in3: [-0.5, -0.75, 'l'], y: [0.5, 0, 'r'], sel: [0, -1.25, 'b'] },
+  prims: [path(M(-0.5, 1.5), L(0.5, 1), L(0.5, -1), L(-0.5, -1.5), Z), txt('0', -0.4, 0.75, 'w'), txt('1', -0.4, 0.25, 'w'), txt('2', -0.4, -0.25, 'w'), txt('3', -0.4, -0.75, 'w'), lbl(0, 1.55)] });
+def('div', { prefix: 'DIV', def: '/2', box: [-0.5, -0.5, 0.5, 0.5], ports: { in: [-0.5, 0, 'l'], out: [0.5, 0, 'r'] },
+  prims: [rect(-0.5, -0.5, 0.5, 0.5), lbl(0, 0, 'c', 'n')] });
+
+/* ---------- datapath ---------- */
+// Register file: write port + read address on the left, read data out, clock from below.
+def('regfile', { prefix: 'RF', box: [-1.25, -1.25, 1.25, 1.25], ports: { wa: [-1.25, 0.75, 'l'], wd: [-1.25, 0.25, 'l'], we: [-1.25, -0.25, 'l'], ra: [-1.25, -0.75, 'l'], rd: [1.25, 0, 'r'], clk: [0, -1.25, 'b'] },
+  prims: [rect(-1.25, -1.25, 1.25, 1.25), rect(-0.25, -0.6, 0.35, 0.6), ln(-0.25, 0.3, 0.35, 0.3), ln(-0.25, 0, 0.35, 0), ln(-0.25, -0.3, 0.35, -0.3),
+    txt('WA', -1.15, 0.75, 'w'), txt('WD', -1.15, 0.25, 'w'), txt('WE', -1.15, -0.25, 'w'), txt('RA', -1.15, -0.75, 'w'), txt('RD', 1.15, 0, 'e'),
+    path(M(-0.15, -1.25), L(0, -1.05), L(0.15, -1.25)), lbl(0, 1.3)] });
+// Adder / ALU: the classic notched trapezoid. ci enters the top, op the bottom.
+const NOTCH = () => path(M(-0.6, 1.25), L(0.6, 0.5), L(0.6, -0.5), L(-0.6, -1.25), L(-0.6, -0.35), L(-0.35, 0), L(-0.6, 0.35), Z);
+def('adder', { prefix: 'ADD', box: [-0.6, -1.25, 0.6, 1.25], ports: { a: [-0.6, 0.75, 'l'], b: [-0.6, -0.75, 'l'], y: [0.6, 0, 'r'], ci: [0, 0.875, 't'] },
+  prims: [NOTCH(), txt('+', 0.15, 0, 'c', 'n'), lbl(0, 1.3)] });
+def('alu', { prefix: 'ALU', box: [-0.6, -1.25, 0.6, 1.25], ports: { a: [-0.6, 0.75, 'l'], b: [-0.6, -0.75, 'l'], y: [0.6, 0, 'r'], op: [0, -0.875, 'b'] },
+  prims: [NOTCH(), txt('ALU', 0.15, 0, 'c', 's'), lbl(0, 1.3)] });
+// Comparator: the label is the relation, e.g. "$<$" (default "=").
+def('cmp', { prefix: 'CMP', def: '$=$', box: [-0.5, -0.75, 0.5, 0.75], ports: { a: [-0.5, 0.25, 'l'], b: [-0.5, -0.25, 'l'], y: [0.5, 0, 'r'] },
+  prims: [rect(-0.5, -0.75, 0.5, 0.75), lbl(0, 0, 'c', 'n')] });
+def('counter', { prefix: 'CNT', box: [-0.75, -1, 0.75, 1], ports: { en: [-0.75, 0.5, 'l'], clk: [-0.75, -0.5, 'l'], q: [0.75, 0.5, 'r'], rst: [0, -1, 'b'] },
+  prims: [rect(-0.75, -1, 0.75, 1), txt('EN', -0.62, 0.5, 'w'), txt('Q', 0.62, 0.5, 'e'), txt('CNT', 0.1, -0.05, 'c'), txt('R', 0, -0.9, 's'), clkL(-0.75, -0.5), lbl(0, 1.05)] });
+// 2-to-4 decoder: narrow input side, wide output side.
+def('decoder', { prefix: 'DEC', box: [-0.75, -1.25, 0.75, 1.25], ports: { a: [-0.75, 0, 'l'], y0: [0.75, 0.75, 'r'], y1: [0.75, 0.25, 'r'], y2: [0.75, -0.25, 'r'], y3: [0.75, -0.75, 'r'] },
+  prims: [path(M(-0.75, 0.75), L(0.75, 1.25), L(0.75, -1.25), L(-0.75, -0.75), Z), txt('0', 0.65, 0.75, 'e'), txt('1', 0.65, 0.25, 'e'), txt('2', 0.65, -0.25, 'e'), txt('3', 0.65, -0.75, 'e'), txt('DEC', -0.15, 0, 'c'), lbl(0, 1.3)] });
+// Tri-state buffer: enable comes down onto the triangle.
+def('tribuf', { prefix: 'TB', box: [-0.75, -0.35, 0.75, 0.5], ports: { a: [-0.75, 0, 'l'], y: [0.75, 0, 'r'], en: [0, 0.5, 't'] },
+  prims: [path(M(-0.4, 0.35), L(0.3, 0), L(-0.4, -0.35), Z), ln(-0.75, 0, -0.4, 0), ln(0.3, 0, 0.75, 0), ln(0, 0.5, 0, 0.15), lbl(0, -0.4, 'n', 's')] });
+
+/* ---------- minimal analog ---------- */
+def('pll', { prefix: 'PLL', def: 'PLL', box: [-0.75, -0.6, 0.75, 0.6], ports: { ref: [-0.75, 0, 'l'], out: [0.75, 0, 'r'] },
+  prims: [ln(-0.75, 0, -0.6, 0), ln(0.6, 0, 0.75, 0), circ(0, 0, 0.6),
+    path(M(-0.36, -0.08), C(-0.36, 0.18, -0.12, 0.18, -0.12, -0.08), C(-0.12, 0.18, 0.12, 0.18, 0.12, -0.08), C(0.12, 0.18, 0.36, 0.18, 0.36, -0.08)),
+    lbl(0, -0.65, 'n', 's')] });
+def('ldo', { prefix: 'LDO', box: [-0.6, -0.9, 0.6, 0.8], ports: { vin: [0, 0.8, 't'], en: [-0.6, 0, 'l'], vout: [0.6, 0, 'r'] },
+  prims: [rect(-0.6, -0.5, 0.6, 0.5), txt('LDO', 0, 0, 'c', 'n'), ln(0, 0.5, 0, 0.8), ln(-0.2, 0.8, 0.2, 0.8), ln(0, -0.5, 0, -0.75), ...ground(0, -0.75), lbl(0.65, 0.55, 'sw', 's')] });
+def('vdd', { prefix: 'VDD', def: 'VDD', box: [-0.2, 0, 0.2, 0.3], ports: { p: [0, 0, 'b'] },
+  prims: [ln(0, 0, 0, 0.25), ln(-0.2, 0.25, 0.2, 0.25), lbl(0, 0.3, 's', 's')] });
+def('gnd', { prefix: 'GND', box: [-0.2, -0.35, 0.2, 0], ports: { p: [0, 0, 't'] },
+  prims: [ln(0, 0, 0, -0.2), ...ground(0, -0.2)] });
+
+/* ---------- chip I/O pins ---------- */
+def('in', { prefix: 'in', pic: 'inpin', box: [-0.6, -0.15, 0, 0.15], ports: { p: [0, 0, 'r'] },
+  prims: [path(M(-0.6, 0.15), L(-0.15, 0.15), L(0, 0), L(-0.15, -0.15), L(-0.6, -0.15), Z), lbl(-0.65, 0, 'e', 's')] });
+def('out', { prefix: 'out', pic: 'outpin', box: [0, -0.15, 0.6, 0.15], ports: { p: [0, 0, 'l'] },
+  prims: [path(M(0, 0.15), L(0.45, 0.15), L(0.6, 0), L(0.45, -0.15), L(0, -0.15), Z), lbl(0.65, 0, 'w', 's')] });
+
+/* ---------- generic block ---------- */
+// Rough TeX text width in cm: \scriptsize ('s') for port names, \small ('n') for labels.
+function textW(s, sz) {
+  let w = 0;
+  for (const ch of disp(s)) w += /[A-Z]/.test(ch) ? (sz === 'n' ? 0.25 : 0.21) : (sz === 'n' ? 0.16 : 0.13);
+  return w;
+}
+// Smallest block that fits its ports at the 0.5 pitch AND keeps every port
+// name clear of the centred label (rounded up to 0.5 so ports stay on grid).
+const widest = l => l.length ? Math.max(...l.map(p => textW(p.n, 's'))) : 0;
+// Top/bottom ports sit 0.5 apart: names wider than that are written vertically.
+const vertNames = l => l.length > 1 && widest(l) > 0.45;
+function blockNeed(it) {
+  const L = it.in || [], R = it.out || [], T = it.top || [], B = it.bot || [];
+  const span = list => list.reduce((m, p) => Math.max(m, (p.clk ? 0.27 : 0.1) + textW(p.n, 's')), 0);
+  const lab = textW(labelOf(it), 'n'), side = Math.max(span(L), span(R));
+  const up = n => Math.ceil(n * 2 - 1e-9) / 2, nTB = Math.max(T.length, B.length);
+  const vT = vertNames(T), vB = vertNames(B);
+  // how far top/bottom names reach into the block
+  const depth = (l, v) => !l.length ? 0 : v ? widest(l) + 0.12 : 0.34;
+  let w = Math.max(1, (side ? 2 * (side + 0.25) : 0.4) + lab, nTB * 0.5 + 0.5, vT ? 0 : widest(T) + 0.2, vB ? 0 : widest(B) + 0.2);
+  // vertical names must stay clear of the side-name columns in the corners
+  if ((vT || vB) && side) w = Math.max(w, (nTB - 1) * 0.5 + 2 * (side + 0.3));
+  const h = Math.max(1, Math.max(L.length, R.length) * 0.5 + 0.5, 2 * (Math.max(depth(T, vT), depth(B, vB)) + 0.21));
+  return { w: up(w), h: up(h) };
+}
+function blockShape(it) {
+  const Lp = it.in || [], Rp = it.out || [], Tp = it.top || [], Bp = it.bot || [];
+  const need = blockNeed(it);
+  const H = it.h || need.h;
+  const W = it.w || Math.max(2, need.w);
+  const prims = [rect(-W / 2, -H / 2, W / 2, H / 2)], ports = {};
+  const off = (n, i) => ((n - 1) / 2 - i) * 0.5;
+  Lp.forEach((p, i) => { const y = off(Lp.length, i); ports[p.n] = { x: -W / 2, y, dir: 'l' }; if (p.clk) prims.push(clkL(-W / 2, y)); prims.push(txt(p.n, -W / 2 + (p.clk ? 0.27 : 0.1), y, 'w')); });
+  Rp.forEach((p, i) => { const y = off(Rp.length, i); ports[p.n] = { x: W / 2, y, dir: 'r' }; if (p.clk) prims.push(clkR(W / 2, y)); prims.push(txt(p.n, W / 2 - (p.clk ? 0.27 : 0.1), y, 'e')); });
+  // Vertical names read bottom-to-top: top names end at the top edge, bottom names start at the bottom edge.
+  const vT = vertNames(Tp), vB = vertNames(Bp);
+  Tp.forEach((p, i) => { const x = -off(Tp.length, i); ports[p.n] = { x, y: H / 2, dir: 't' }; prims.push(vT ? { ...txt(p.n, x, H / 2 - 0.08, 'e'), rot: 90 } : txt(p.n, x, H / 2 - 0.08, 'n')); });
+  Bp.forEach((p, i) => { const x = -off(Bp.length, i); ports[p.n] = { x, y: -H / 2, dir: 'b' }; prims.push(vB ? { ...txt(p.n, x, -H / 2 + 0.08, 'w'), rot: 90 } : txt(p.n, x, -H / 2 + 0.08, 's')); });
+  prims.push(lbl(0, 0, 'c', 'n'));
+  return { prims, ports, box: [-W / 2, -H / 2, W / 2, H / 2], W, H };
+}
+const shapeOf = it => it._sh || (it._sh = buildShape(it));
+function buildShape(it) {
+  const s = it.stack ? stackShape(it) : it.type === 'block' ? blockShape(it) : SH[it.type];
+  return it.rot || it.mirror ? xformShape(s, it.rot || 0, !!it.mirror) : s;
+}
+// Rotate (CCW, multiples of 90) after an optional mirror (x -> -x). Geometry,
+// ports and port directions turn; text stays upright and re-anchors to the
+// side it now sits on; a label above the part stays above it.
+const A2V = { c: [0, 0], w: [1, 0], e: [-1, 0], s: [0, 1], n: [0, -1], sw: [1, 1], se: [-1, 1], nw: [1, -1], ne: [-1, -1] };
+const D2V = { l: [-1, 0], r: [1, 0], t: [0, 1], b: [0, -1] };
+function xformShape(s, rot, mir) {
+  const k = ((Math.round(rot / 90) % 4) + 4) % 4, r3 = n => Math.round(n * 1000) / 1000 || 0;
+  const T = ([x, y]) => { if (mir) x = -x; for (let i = 0; i < k; i++) [x, y] = [-y, x]; return [r3(x), r3(y)]; };
+  const back = (v, tab) => Object.keys(tab).find(key => tab[key][0] === Math.sign(Math.round(v[0])) && tab[key][1] === Math.sign(Math.round(v[1])));
+  const cs = [[s.box[0], s.box[1]], [s.box[2], s.box[1]], [s.box[0], s.box[3]], [s.box[2], s.box[3]]].map(T);
+  const box = [Math.min(...cs.map(c => c[0])), Math.min(...cs.map(c => c[1])), Math.max(...cs.map(c => c[0])), Math.max(...cs.map(c => c[1]))];
+  const prims = s.prims.map(p => {
+    if (!p) return p;
+    if (p.path) return { path: p.path.map(g => { if (g[0] === 'Z') return g; const o = [g[0]]; for (let i = 1; i < g.length; i += 2) o.push(...T([g[i], g[i + 1]])); return o; }) };
+    if (p.circle) { const c = T([p.circle[0], p.circle[1]]); return { circle: [c[0], c[1], p.circle[2]] }; }
+    if (p.label && p.a === 's' && p.at[1] > 0) return { ...p, at: [r3((box[0] + box[2]) / 2), r3(box[3] + 0.05)] };
+    return { ...p, at: T(p.at), a: back(T(A2V[p.a]), A2V) || 'c' };
+  });
+  const ports = {};
+  for (const [name, v] of Object.entries(s.ports)) { const q = T([v.x, v.y]); ports[name] = { x: q[0], y: q[1], dir: back(T(D2V[v.dir]), D2V) }; }
+  return { prims, ports, box, W: s.W, H: s.H, xf: true };
+}
+// Shift a primitive by (dx, dy).
+const movePrim = (p, dx, dy) => p.path ? { path: p.path.map(g => g[0] === 'Z' ? g : [g[0], ...g.slice(1).map((v, i) => v + (i % 2 ? dy : dx))]) }
+  : p.circle ? { circle: [p.circle[0] + dx, p.circle[1] + dy, p.circle[2]] } : { ...p, at: [p.at[0] + dx, p.at[1] + dy] };
+// Stacked array symbol: two shadow outlines up-right of the part, the part in
+// front (ports unchanged), its top label lifted clear of the shadows, and ×N.
+function stackShape(it) {
+  const base = it.type === 'block' ? blockShape(it) : SH[it.type], D = 0.12;
+  const outline = base.prims.find(p => p && p.path && p.path.some(g => g[0] === 'Z')) || base.prims.find(p => p && p.circle);
+  const [bx1, by1, bx2, by2] = base.box;
+  const prims = [movePrim(outline, 2 * D, 2 * D), movePrim(outline, D, D),
+    ...base.prims.map(p => p.label && p.at[1] > 0 ? movePrim(p, D, 2 * D) : p),
+    txt(`$\\times$${it.stack}`, bx2 + 2 * D + 0.05, by1 + 2 * D, 'sw')];
+  return { prims, ports: base.ports, box: [bx1, by1, bx2 + 2 * D, by2 + 2 * D], W: base.W, H: base.H };
+}
+const labelOf = it => it.label != null ? it.label : (it.type === 'in' || it.type === 'out' || it.type === 'block') ? it.id : SH[it.type].def;
+
+/* =====================================================================
+   Parser
+   ===================================================================== */
+function commentIdx(s) { let q = false; for (let i = 0; i < s.length; i++) { const c = s[i]; if (c === '\\') { i++; continue; } if (c === '"') q = !q; else if (c === '%' && !q) return i; } return -1; }
+const TOK = /\s*(?:"((?:[^"\\]|\\.)*)"|\(\s*(-?\d*\.?\d+)\s*,\s*(-?\d*\.?\d+)\s*\)|(->)|\[([^\]]*)\]|([^\s"()\[\]]+(?:\[[^\]\s]*\][^\s"()\[\]]*)*))/y;   // a word may carry an attached index: R[0:3].d
+function tokenize(s) {
+  const out = []; TOK.lastIndex = 0;
+  while (TOK.lastIndex < s.length) {
+    const start = TOK.lastIndex, m = TOK.exec(s);
+    if (!m) { if (/^\s*$/.test(s.slice(start))) break; throw Error(`can't read "${s.slice(start).trim().slice(0, 14)}"`); }
+    if (m[1] !== undefined) out.push({ t: 'str', v: m[1].replace(/\\"/g, '"') });
+    else if (m[2] !== undefined) out.push({ t: 'pt', x: +m[2], y: +m[3] });
+    else if (m[4]) out.push({ t: 'arrow' });
+    else if (m[5] !== undefined) out.push({ t: 'opt', v: m[5] });
+    else out.push({ t: 'w', v: m[6] });
+  }
+  return out;
+}
+const ID_RE = /^[A-Za-z_]\w*$/;
+// Colours are #rrggbb (or #rgb); opacity is a percentage 0..100.
+function hexColor(v) {
+  let h = String(v).trim().replace(/^#/, '');
+  if (/^[0-9a-f]{3}$/i.test(h)) h = h.split('').map(c => c + c).join('');
+  if (!/^[0-9a-f]{6}$/i.test(h)) throw Error(`colour "${v}" should look like #ff8800`);
+  return '#' + h.toLowerCase();
+}
+function pct(v) { const n = Number(String(v).trim().replace(/%$/, '')); if (!(n >= 0 && n <= 100)) throw Error('opacity is 0 to 100'); return n; }
+// TikZ/xcolor form of a hex colour, usable directly in draw=/fill=.
+const texColor = h => `{rgb,255:red,${parseInt(h.slice(1, 3), 16)};green,${parseInt(h.slice(3, 5), 16)};blue,${parseInt(h.slice(5, 7), 16)}}`;
+function parseOpts(v, o) {
+  for (let s of v.split(',')) {
+    s = s.trim(); if (!s) continue;
+    const m = /^(bus|route|label|x|y|color|colour|opacity)\s*=\s*(.+)$/.exec(s);
+    if (m && m[1] === 'bus') o.bus = m[2].trim();
+    else if (m && (m[1] === 'color' || m[1] === 'colour')) o.color = hexColor(m[2].trim());
+    else if (m && m[1] === 'opacity') o.opacity = pct(m[2]);
+    else if (m && (m[1] === 'x' || m[1] === 'y')) { const v = +m[2]; if (!isFinite(v)) throw Error(`${m[1]}= needs a number, e.g. ${m[1]}=4.5`); o[m[1]] = v; }
+    else if (m && m[1] === 'label') { const v = m[2].trim(); if (!['start', 'mid', 'end'].includes(v)) throw Error('label must be start, mid or end'); o.label = v; }
+    else if (m) { const r = m[2].trim(); if (!['--', '-|', '|-'].includes(r)) throw Error('route must be --, -| or |-'); o.route = r; }
+    else o.extra.push(s);
+  }
+}
+// Split a wire statement into its driver chain, fanout targets, options and label.
+function splitWire(tk) {
+  const seq = [], opts = []; let label = null;
+  for (const t of tk.slice(1)) {
+    if (t.t === 'w') t.v.split(/(,)/).forEach(p => { if (p === ',') seq.push({ t: 'comma' }); else if (p) seq.push({ t: 'w', v: p }); });
+    else if (t.t === 'opt') opts.push(t.v);
+    else if (t.t === 'str') label = t.v;
+    else seq.push(t);
+  }
+  const chain = [], dests = []; let need = true, list = false;
+  for (const t of seq) {
+    if (t.t === 'arrow') { if (list) throw Error('fanout targets go last: wire A.q -> B.d, C.d'); if (need) throw Error('unexpected ->'); need = true; }
+    else if (t.t === 'comma') { if (need) throw Error('unexpected ,'); if (chain.length < 2) throw Error('a comma list comes after ->: wire A.q -> B.d, C.d'); list = true; need = true; }
+    else { if (!need) throw Error(`missing -> or , before ${t.v || 'point'}`); (list ? dests : chain).push(t.t === 'w' ? { ref: t.v } : { x: t.x, y: t.y }); need = false; }
+  }
+  if (need && (chain.length || dests.length)) throw Error('wire ends with -> or ,');
+  return { chain, dests, opts, label };
+}
+function parseStmt(tk) {
+  if (tk[0].t !== 'w') throw Error('a line starts with a keyword, e.g. dff, wire, block');
+  const kw = tk[0].v;
+  if (kw === 'wire') {
+    // wire A.q -> (wp) -> B.d, C.d, D.a   = one driver fanning out to several loads
+    const opts = { extra: [] }, W = splitWire(tk);
+    let label = W.label;
+    for (const o of W.opts) parseOpts(o, opts);
+    const { chain, dests } = W;
+    if (chain.length < 2) throw Error('wire needs two ends: wire A.q -> B.d   (fanout: wire A.q -> B.d, C.d)');
+    const prefix = chain.slice(0, -1), targets = [chain[chain.length - 1], ...dests];
+    return targets.map((d, b) => ({ kind: 'wire', pts: [...prefix, d], opts, label: b === 0 ? label : null, branch: b }));
+  }
+  if (kw === 'text') {
+    const s = tk.find(t => t.t === 'str'), p = tk.find(t => t.t === 'pt');
+    if (!s || !p) throw Error('text "note" at (x,y)');
+    return { kind: 'text', s: s.v, x: p.x, y: p.y };
+  }
+  if (kw === 'region') {
+    const s = tk.find(t => t.t === 'str'), p = tk.filter(t => t.t === 'pt');
+    if (p.length < 2) throw Error('region "name" (x1,y1) (x2,y2)');
+    return { kind: 'region', s: s ? s.v : '', x1: Math.min(p[0].x, p[1].x), y1: Math.min(p[0].y, p[1].y), x2: Math.max(p[0].x, p[1].x), y2: Math.max(p[0].y, p[1].y) };
+  }
+  if (kw === 'dot') { const p = tk.find(t => t.t === 'pt'); if (!p) throw Error('dot (x,y)'); return { kind: 'dot', x: p.x, y: p.y }; }
+  if (kw === 'array') {
+    // array <type> <NAME> x<N> at (x,y) ["label{i}"] [dir=down|up|right|left, pitch=P]
+    // -> parts NAME0..NAME(N-1), spaced by the part's own size (spacing rule).
+    const type = tk[1] && tk[1].t === 'w' ? tk[1].v : null;
+    if (!type || !(SH[type] || type === 'block')) throw Error('array <type> <NAME> x<count> at (x,y), e.g. array dff R x4 at (0,0)');
+    const name = tk[2] && tk[2].t === 'w' ? tk[2].v : null;
+    if (!name || !ID_RE.test(name)) throw Error(`array needs a name: array ${type} R x4 at (0,0)`);
+    const cnt = tk[3] && tk[3].t === 'w' && /^x(\d+)$/.exec(tk[3].v);
+    if (!cnt || +cnt[1] < 1 || +cnt[1] > 64) throw Error('array count looks like x4 (1 to 64)');
+    const n = +cnt[1], rest = [], o = { dir: 'down', pitch: null }, fwd = [];
+    for (const t of tk.slice(4)) {
+      if (t.t !== 'opt') { rest.push(t); continue; }
+      for (let s of t.v.split(',')) {
+        s = s.trim(); if (!s) continue;
+        if (s === 'stack') { o.stack = true; continue; }
+        if (/^rot\s*=|^(mirror|flip)$|^(edge|fill|opacity)\s*=/.test(s)) { fwd.push(s); continue; }   // orientation and colour belong to each element
+        const m = /^(dir|pitch)\s*=\s*(.+)$/.exec(s);
+        if (!m) throw Error(`unknown array option "${s}" (stack, dir=down|up|right|left, pitch=N, rot=90, mirror)`);
+        if (m[1] === 'dir') { o.dir = m[2].trim(); if (!['down', 'up', 'right', 'left'].includes(o.dir)) throw Error('dir is down, up, right or left'); }
+        else { o.pitch = +m[2]; if (!(o.pitch > 0)) throw Error('pitch must be a positive number'); }
+      }
+    }
+    if (fwd.length) rest.push({ t: 'opt', v: fwd.join(',') });
+    if (o.stack) {
+      // One symbol standing for all N: shadows behind, ×N, label gets the bit range.
+      const it = parseStmt([{ t: 'w', v: type }, { t: 'w', v: name }, ...rest]);
+      const rng = `${n - 1}:0`;
+      if (it.label != null) it.label = it.label.includes('{i}') ? it.label.split('{i}').join(rng) : `${it.label}[${rng}]`;
+      it.stack = n; delete it._sh;
+      return it;
+    }
+    const base = parseStmt([{ t: 'w', v: type }, { t: 'w', v: name + '0' }, ...rest]);
+    const b = shapeOf(base).box, horiz = o.dir === 'right' || o.dir === 'left';
+    const lbl = base.label != null || type === 'block' ? 0.35 : 0;
+    // Pitch = part size + label + clearance (+ room for wire jogs when side by side), rounded up to 0.5.
+    const pitch = o.pitch || Math.ceil((horiz ? b[2] - b[0] + 1 : b[3] - b[1] + lbl + 0.5) * 2 - 1e-9) / 2;
+    const step = { down: [0, -1], up: [0, 1], right: [1, 0], left: [-1, 0] }[o.dir], tmpl = base.label;
+    return Array.from({ length: n }, (_, i) => {
+      const it = { ...base, id: name + i, x: base.x + step[0] * pitch * i, y: base.y + step[1] * pitch * i, arr: { name, i, n, pitch, dir: o.dir } };
+      delete it._sh;
+      if (tmpl != null) it.label = tmpl.includes('{i}') ? tmpl.split('{i}').join(i) : `${tmpl}[${i}]`;
+      return it;
+    });
+  }
+  if (kw === 'block' || SH[kw]) {
+    const id = tk[1] && tk[1].t === 'w' && tk[1].v !== 'at' ? tk[1].v : null;
+    if (!id || !ID_RE.test(id)) throw Error(`${kw} needs a name: ${kw} ${(SH[kw] || { prefix: 'B' }).prefix}1 at (0,0)`);
+    const it = { kind: 'part', type: kw, id, x: 0, y: 0, label: null };
+    for (let i = 2; i < tk.length; i++) {
+      const t = tk[i];
+      if (t.t === 'w' && t.v === 'at') continue;
+      if (t.t === 'pt') { it.x = t.x; it.y = t.y; continue; }
+      if (t.t === 'str') { it.label = t.v; continue; }
+      if (kw === 'block' && t.t === 'w') {
+        if (t.v === 'size') { const n = tk[++i], m = n && n.t === 'w' && /^(\d*\.?\d+)x(\d*\.?\d+)$/.exec(n.v); if (!m) throw Error('size looks like 3x2'); it.w = +m[1]; it.h = +m[2]; continue; }
+        const m = /^(in|out|top|bot):(.*)$/.exec(t.v);
+        if (m) {
+          // Ports: a,b,>clk  and ranges  d[0:63] -> d0..d63  (d[7:0] counts down; >ck[0:3] = 4 clock ports)
+          it[m[1]] = m[2].split(',').filter(Boolean).flatMap(p => {
+            const clk = p[0] === '>', n = clk ? p.slice(1) : p, r = /^([A-Za-z_]\w*)\[(\d+):(\d+)\]$/.exec(n);
+            if (r) {
+              const a = +r[2], b = +r[3], out = [];
+              if (Math.abs(a - b) > 1023) throw Error(`port range ${n} is too long (max 1024)`);
+              for (let i = a; a <= b ? i <= b : i >= b; i += a <= b ? 1 : -1) out.push({ n: r[1] + i, clk });
+              return out;
+            }
+            if (!ID_RE.test(n)) throw Error(`bad port name "${p}" (use a name, or a range like d[0:7])`);
+            return [{ n, clk }];
+          });
+          continue;
+        }
+      }
+      if (t.t === 'opt') {
+        for (let s of t.v.split(',')) {
+          s = s.trim(); if (!s) continue;
+          const m = /^rot\s*=\s*(-?\d+)$/.exec(s);
+          if (m) { const r = ((+m[1] % 360) + 360) % 360; if (r % 90) throw Error('rot is 0, 90, 180 or 270'); it.rot = r; }
+          else if (s === 'mirror' || s === 'flip') it.mirror = true;
+          else if (/^(edge|fill)\s*=/.test(s)) { const [k, v] = s.split('=').map(x => x.trim()); it[k] = hexColor(v); }
+          else if (/^opacity\s*=/.test(s)) it.opacity = pct(s.split('=')[1]);
+          else throw Error(`unknown part option "${s}" (rot=90|180|270, mirror, edge=#rrggbb, fill=#rrggbb, opacity=0..100)`);
+        }
+        continue;
+      }
+      throw Error(`unexpected "${t.v != null ? t.v : '->'}"`);
+    }
+    if (kw === 'block') {
+      const seen = new Set();
+      for (const p of ['in', 'out', 'top', 'bot'].flatMap(s => it[s] || [])) { if (seen.has(p.n)) throw Error(`port "${p.n}" is listed twice on ${id}`); seen.add(p.n); }
+    }
+    return it;
+  }
+  throw Error(`unknown keyword "${kw}" (help lists every type)`);
+}
+function resolveEnd(p, ids) {
+  if (p.ref === undefined) return { x: p.x, y: p.y, dir: 'none', tikz: `(${fmt(p.x)},${fmt(p.y)})` };
+  const [id, port] = p.ref.split('.');
+  const it = ids.get(id);
+  if (!it) throw Error(`no part named "${id}"`);
+  const sh = shapeOf(it), names = Object.keys(sh.ports);
+  let pn = port;
+  if (pn === undefined) { if (names.length === 1) pn = names[0]; else throw Error(`${id} has several ports: ${names.join(', ')}`); }
+  const pp = sh.ports[pn];
+  if (!pp) throw Error(`${id} (${it.type}) has no port "${pn}": ${names.join(', ')}`);
+  return { x: it.x + pp.x, y: it.y + pp.y, dir: pp.dir, tikz: `(${id}-${pn})`, key: id + '.' + pn, id, box: absBox(it) };
+}
+function parse(src) {
+  const items = [], errors = [], ids = new Map();
+  src.split('\n').forEach((raw, li) => {
+    const ci = commentIdx(raw), s = (ci < 0 ? raw : raw.slice(0, ci)).trim();
+    if (!s) return;
+    try {
+      for (const it of [].concat(parseStmt(tokenize(s)))) {
+        it.line = li;
+        if (it.kind === 'part') { if (ids.has(it.id)) throw Error(`"${it.id}" is already used`); ids.set(it.id, it); }
+        items.push(it);
+      }
+    } catch (e) { errors.push({ line: li, msg: e.message }); }
+  });
+  // Range ends: R[*].clk, R[0:3].d, R[2].q. One driver to a range fans out;
+  // a range to a range of the same size connects element by element.
+  const arrays = new Map();
+  for (const it of items) if (it.arr) arrays.set(it.arr.name, it.arr.n); else if (it.stack) arrays.set(it.id, -it.stack);   // negative = stacked symbol
+  const all = [];
+  for (const it of items) {
+    if (it.kind !== 'wire' || !it.pts.some(p => p.ref && p.ref.includes('['))) { all.push(it); continue; }
+    try {
+      if (it.pts.slice(1, -1).some(p => p.ref && p.ref.includes('['))) throw Error('ranges go on the first or last end of a wire');
+      const S_ = expandRef(it.pts[0], arrays, ids), D_ = expandRef(it.pts[it.pts.length - 1], arrays, ids);
+      if (S_.length > 1 && S_.length !== D_.length) throw Error(`range sizes differ: ${S_.length} drivers but ${D_.length} loads`);
+      D_.forEach((d, j) => all.push({ ...it, pts: [S_.length > 1 ? S_[j] : S_[0], ...it.pts.slice(1, -1), d], label: j === 0 ? it.label : null, fromRange: true }));
+    } catch (e) { errors.push({ line: it.line, msg: e.message }); }
+  }
+  for (const w of all) if (w.kind === 'wire') {
+    try { w.ends = w.pts.map(p => resolveEnd(p, ids)); } catch (e) { errors.push({ line: w.line, msg: e.message }); w.bad = true; }
+  }
+  errors.sort((a, b) => a.line - b.line);
+  return { items: all, errors, ids, arrays };
+}
+function expandRef(p, arrays, ids) {
+  if (!p.ref || !p.ref.includes('[')) return [p];
+  // Port range on one part: A.d[0:63], A.d[63:0], A.d[5], A.d[*] (every port d<number>, in order)
+  const pr = /^([A-Za-z_]\w*)\.([A-Za-z_]\w*)\[(\*|\d+(?::\d+)?)\]$/.exec(p.ref);
+  if (pr) {
+    const it = ids && ids.get(pr[1]);
+    if (!it) throw Error(`no part named "${pr[1]}"`);
+    let idx;
+    if (pr[3] === '*') {
+      const re = new RegExp(`^${pr[2]}(\\d+)$`);
+      idx = Object.keys(shapeOf(it).ports).map(k => re.exec(k)).filter(Boolean).map(m => +m[1]).sort((a, b) => a - b);
+      if (!idx.length) throw Error(`${pr[1]} has no ports named ${pr[2]}0, ${pr[2]}1, …`);
+    } else {
+      const [a, b = a] = pr[3].split(':').map(Number);
+      idx = []; for (let i = a; a <= b ? i <= b : i >= b; i += a <= b ? 1 : -1) idx.push(i);
+    }
+    return idx.map(i => ({ ref: `${pr[1]}.${pr[2]}${i}` }));
+  }
+  const m = /^([A-Za-z_]\w*)\[(\*|\d+(?::\d+)?)\](\.\w+)?$/.exec(p.ref);
+  if (!m) throw Error(`can't read "${p.ref}": use NAME[*].port, NAME[0:3].port or NAME[2].port`);
+  const n = arrays.get(m[1]);
+  if (n == null) throw Error(`no array named "${m[1]}"`);
+  if (n < 0) throw Error(`${m[1]} is a stacked symbol (one part): wire to ${m[1]}${m[3] || '.port'} as a bus, e.g. [bus=${-n}]`);
+  let idx;
+  if (m[2] === '*') idx = [...Array(n).keys()];
+  else {
+    const [a, b = a] = m[2].split(':').map(Number);
+    if (a >= n || b >= n) throw Error(`${m[1]} has ${n} elements (0 to ${n - 1})`);
+    idx = []; for (let i = a; a <= b ? i <= b : i >= b; i += a <= b ? 1 : -1) idx.push(i);
+  }
+  return idx.map(i => ({ ref: m[1] + i + (m[3] || '') }));
+}
+
+/* =====================================================================
+   Routing: orthogonal, emits both a polyline (SVG) and a TikZ path
+   ===================================================================== */
+function natDx(P, Q) {
+  const raw = (Q.x - P.x) / 2, s = Math.round(raw / GRID) * GRID;
+  return (Math.abs(s) < 0.1 || Math.abs(s) >= Math.abs(Q.x - P.x) - 0.05) ? raw : s;
+}
+// Forward = the load is ahead of the driver AND faces back at it (a mirrored
+// part's input faces the other way and must be reached by going around).
+const isFwd = (P, Q) => isH(P.dir) && isH(Q.dir) && Q.dir !== P.dir && (Q.x - P.x) * (P.dir === 'r' ? 1 : -1) > 0.05;
+// trunk = the middle segment a user can drag: local index of its first point in pts, and the axis it moves along.
+function seg(P, Q, route, dx, o = {}) {
+  const same = (a, b) => Math.abs(a - b) < 1e-6, rq = Q.tikz;
+  const HV = { pts: [[Q.x, P.y], [Q.x, Q.y]], tk: ` -| ${rq}` }, VH = { pts: [[P.x, Q.y], [Q.x, Q.y]], tk: ` |- ${rq}` };
+  if (o.spine != null && !route) {
+    // Bus spine: across to the spine, along it, then a tap that enters the port from outside the part.
+    const sx = o.spine, sy = Q.y + (Q.dir === 'b' ? -0.4 : 0.4);
+    return { pts: [[sx, P.y], [sx, sy], [Q.x, sy], [Q.x, Q.y]], tk: ` -| (${fmt(sx)},${fmt(sy)}) -| ${rq}`, trunk: { i: 0, axis: 'x', spine: true } };
+  }
+  // A straight run only if it leaves P through P's open side and enters Q through Q's.
+  const tv = [Q.x - P.x, Q.y - P.y], dot = (d, v) => { const u = D2V[d]; return u ? u[0] * v[0] + u[1] * v[1] : null; };
+  const faces = (dot(P.dir, tv) === null || dot(P.dir, tv) > 0) && (dot(Q.dir, tv) === null || dot(Q.dir, tv) < 0);
+  if (route === '--' || (!route && (same(P.x, Q.x) || same(P.y, Q.y)) && faces)) return { pts: [[Q.x, Q.y]], tk: ` -- ${rq}` };
+  if (route === '-|') return HV;
+  if (route === '|-') return VH;
+  const dP = P.dir, dQ = Q.dir, V = d => d === 't' || d === 'b';
+  if (V(dQ) && !V(dP)) return HV;
+  if (V(dP) && !V(dQ)) return VH;
+  if (dP === 'none' && isH(dQ)) return VH;
+  if (isH(dP) && dQ === 'none') return HV;
+  if (dP === 'none' && dQ === 'none') return HV;
+  if (isH(dP)) {
+    const s0 = dP === 'r' ? 1 : -1;
+    if (isFwd(P, Q)) {
+      const okX = o.x != null && (o.x - P.x) * s0 > 0.05 && (Q.x - o.x) * s0 > 0.05;
+      const d = dx != null ? dx : okX ? o.x - P.x : natDx(P, Q);
+      return { pts: [[P.x + d, P.y], [P.x + d, Q.y], [Q.x, Q.y]], tk: ` -- ++(${fmt(d)},0) |- ${rq}`, trunk: { i: 0, axis: 'x' } };
+    }
+    const s = s0, a = P.x + 0.25 * s, b = Q.x + (dQ === 'l' ? -0.25 : 0.25);
+    // The detour's horizontal run must clear the load's part: pass just above or below it, whichever is nearer.
+    let ym = Math.abs(P.y - Q.y) > 1 ? snap((P.y + Q.y) / 2) : Math.min(P.y, Q.y) - 1;
+    if (Q.box && ym > Q.box[1] - 0.3 && ym < Q.box[3] + 0.3) {
+      const lo = snap(Q.box[1] - 0.5), hi = snap(Q.box[3] + 0.5);
+      ym = Math.abs(P.y - lo) <= Math.abs(P.y - hi) ? lo : hi;
+    }
+    if (o.y != null) ym = o.y;
+    return { pts: [[a, P.y], [a, ym], [b, ym], [b, Q.y], [Q.x, Q.y]], tk: ` -- ++(${fmt(0.25 * s)},0) |- (${fmt(b)},${fmt(ym)}) |- ${rq}`, trunk: { i: 1, axis: 'y' } };
+  }
+  const d = o.y != null ? o.y - P.y : snap((Q.y - P.y) / 2) || (Q.y - P.y) / 2;
+  return { pts: [[P.x, P.y + d], [Q.x, P.y + d], [Q.x, Q.y]], tk: ` -- ++(0,${fmt(d)}) -| ${rq}`, trunk: { i: 0, axis: 'y' } };
+}
+function computeRoutes(model) {
+  const wires = model.items.filter(i => i.kind === 'wire' && !i.bad), autoDots = [];
+  // Fanout: wires leaving the same output share one vertical trunk, with dots at the T-junctions.
+  const groups = new Map();
+  for (const w of wires) {
+    w.fdx = null;
+    if (w.ends.length !== 2 || w.opts.route) continue;
+    const [P, Q] = w.ends;
+    if (!P.key || !isFwd(P, Q)) continue;
+    if (!groups.has(P.key)) groups.set(P.key, []);
+    groups.get(P.key).push(w);
+  }
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    const P = g[0].ends[0], s = P.dir === 'r' ? 1 : -1;
+    const bent = g.filter(w => Math.abs(w.ends[1].y - P.y) > 1e-6);
+    if (!bent.length) continue;
+    // A dragged trunk (x=) on any branch moves the shared trunk, if it still fits every branch.
+    const xs = g.map(w => w.opts.x).filter(v => v != null && (v - P.x) * s > 0.05 && bent.every(w => (w.ends[1].x - v) * s > 0.05));
+    const d = xs.length ? xs[0] - P.x : s * Math.min(...bent.map(w => Math.abs(natDx(P, w.ends[1]))));
+    bent.forEach(w => w.fdx = d);
+  }
+  // Bus lanes: many different nets from one part to another part (a wide bus)
+  // would all turn on the same midpoint and draw on top of each other. Give
+  // each its own vertical lane, 0.25 apart, ordered so the bus doesn't cross
+  // itself: going down, lower wires turn first; going up, upper wires turn first.
+  const chans = new Map();
+  for (const w of wires) {
+    if (w.ends.length !== 2 || w.opts.route || w.opts.x != null || w.fdx != null) continue;
+    const [P, Q] = w.ends;
+    if (!P.id || !Q.id || !isFwd(P, Q) || Math.abs(P.y - Q.y) < 1e-6) continue;
+    const k = `${P.id}>${Q.id}>${P.dir}`;
+    if (!chans.has(k)) chans.set(k, []);
+    chans.get(k).push(w);
+  }
+  for (const g of chans.values()) {
+    if (g.length < 2) continue;
+    const s = g[0].ends[0].dir === 'r' ? 1 : -1, n = g.length;
+    const x1 = s > 0 ? Math.max(...g.map(w => w.ends[0].x)) : Math.min(...g.map(w => w.ends[0].x));
+    const x2 = s > 0 ? Math.min(...g.map(w => w.ends[1].x)) : Math.max(...g.map(w => w.ends[1].x));
+    const pitch = Math.min(0.25, (Math.abs(x2 - x1) - 0.4) / (n - 1));
+    if (pitch < 0.05) continue;                       // no room: leave them on the midpoint (layout check will say so)
+    g.sort((a, b) => b.ends[0].y - a.ends[0].y);      // top first
+    const down = g.reduce((t, w) => t + w.ends[1].y - w.ends[0].y, 0) < 0, mid = (x1 + x2) / 2;
+    g.forEach((w, i) => { const rank = down ? n - 1 - i : i; w.fdx = mid + s * (rank - (n - 1) / 2) * pitch - w.ends[0].x; });
+  }
+  // Bus spine: one driver into 2+ top/bottom ports (a shared select or enable)
+  // runs along one vertical line beside the loads and taps each from outside,
+  // instead of every wire climbing through the parts stacked in between.
+  const spines = new Map();
+  for (const w of wires) {
+    w.spine = null;
+    if (w.ends.length !== 2 || w.opts.route) continue;
+    const [P, Q] = w.ends;
+    if (!P.key || !(Q.dir === 'b' || Q.dir === 't') || P.dir === 'b' || P.dir === 't' || !Q.id) continue;
+    if (!spines.has(P.key)) spines.set(P.key, []);
+    spines.get(P.key).push(w);
+  }
+  for (const g of spines.values()) {
+    if (g.length < 2) continue;
+    const P = g[0].ends[0], boxes = g.map(w => absBox(model.ids.get(w.ends[1].id)));
+    const minL = Math.min(...boxes.map(b => b[0])), maxR = Math.max(...boxes.map(b => b[2]));
+    const xo = g.map(w => w.opts.x).find(v => v != null);
+    let sx;
+    if (xo != null) sx = xo;
+    else if (P.x <= minL) sx = P.x < minL - 0.75 ? snap(minL - 0.5) : (P.x + minL) / 2;    // driver on the left
+    else if (P.x >= maxR) sx = P.x > maxR + 0.75 ? snap(maxR + 0.5) : (P.x + maxR) / 2;    // driver on the right
+    else sx = snap(minL - 0.5);
+    g.forEach(w => w.spine = sx);
+  }
+  const out = [];
+  for (const w of wires) {
+    const E = w.ends, pts = [[E[0].x, E[0].y]];
+    let tk = E[0].tikz, trunk = null;
+    for (let i = 1; i < E.length; i++) {
+      const r = seg(E[i - 1], E[i], w.opts.route, i === 1 ? w.fdx : null, E.length === 2 ? { ...w.opts, spine: w.spine } : {});
+      if (E.length === 2 && r.trunk) trunk = { a: pts.length + r.trunk.i, axis: r.trunk.axis, spine: !!r.trunk.spine };
+      pts.push(...r.pts); tk += r.tk;
+    }
+    out.push({ w, pts, tk, trunk });
+  }
+  autoDots.push(...netDots(out));
+  placeLabels(model, out);
+  return { wires: out, autoDots };
+}
+// Junction dots: wherever 3+ directions of the same net meet (T or cross
+// junction), whatever mix of fanout lines, waypoints or separate wires drew it.
+function netDots(out) {
+  const nets = new Map(), dots = [], eq = (a, b) => Math.abs(a - b) < 1e-6;
+  for (const r of out) {
+    const k = r.w.ends[0].key || 'line' + r.w.line;
+    if (!nets.has(k)) nets.set(k, []);
+    for (let i = 1; i < r.pts.length; i++) nets.get(k).push([r.pts[i - 1], r.pts[i]]);
+  }
+  for (const segs of nets.values()) {
+    const cand = new Map();
+    for (const [a, b] of segs) for (const p of [a, b]) cand.set(p[0].toFixed(3) + ',' + p[1].toFixed(3), p);
+    for (const p of cand.values()) {
+      const dirs = new Set();
+      for (const [a, b] of segs) {
+        const lo = (i) => Math.min(a[i], b[i]) - 1e-6, hi = (i) => Math.max(a[i], b[i]) + 1e-6;
+        if (eq(a[0], b[0]) && eq(p[0], a[0]) && p[1] >= lo(1) && p[1] <= hi(1)) { if (Math.max(a[1], b[1]) > p[1] + 1e-6) dirs.add('u'); if (Math.min(a[1], b[1]) < p[1] - 1e-6) dirs.add('d'); }
+        if (eq(a[1], b[1]) && eq(p[1], a[1]) && p[0] >= lo(0) && p[0] <= hi(0)) { if (Math.max(a[0], b[0]) > p[0] + 1e-6) dirs.add('r'); if (Math.min(a[0], b[0]) < p[0] - 1e-6) dirs.add('l'); }
+      }
+      if (dirs.size >= 3) dots.push(p);
+    }
+  }
+  return dots;
+}
+/* =====================================================================
+   Layout check (warnings, not errors): a wire must keep CLEAR away from
+   parts it doesn't connect to, must not cut through labels, must not run
+   on top of another net, and parts must not overlap.
+   ===================================================================== */
+const CLEAR = 0.15;
+function absBox(it) { const b = shapeOf(it).box; return [it.x + b[0], it.y + b[1], it.x + b[2], it.y + b[3]]; }
+function labelBox(it) {
+  const p = shapeOf(it).prims.find(q => q && q.label), s = labelOf(it);
+  if (!p || !s || p.a === 'c') return null;
+  const w = disp(s).length * (p.sz === 'n' ? 0.17 : 0.13), h = p.sz === 'n' ? 0.32 : 0.26;
+  const x = it.x + p.at[0], y = it.y + p.at[1], a = p.a;
+  const x1 = a.includes('w') ? x : a.includes('e') ? x - w : x - w / 2;
+  const y1 = a.includes('s') ? y : a.includes('n') ? y - h : y - h / 2;
+  return [x1, y1, x1 + w, y1 + h];
+}
+function hits(a, b, box, pad) {
+  return Math.min(a[0], b[0]) < box[2] + pad && Math.max(a[0], b[0]) > box[0] - pad &&
+         Math.min(a[1], b[1]) < box[3] + pad && Math.max(a[1], b[1]) > box[1] - pad;
+}
+function lint(model, routes) {
+  const W = [], parts = model.items.filter(i => i.kind === 'part');
+  const boxes = parts.map(it => ({ it, box: absBox(it), lb: labelBox(it) }));
+  for (const r of routes.wires) {
+    const ends = new Set(r.w.ends.map(e => e.id).filter(Boolean)), seen = new Set();
+    for (let i = 1; i < r.pts.length; i++) {
+      const a = r.pts[i - 1], b = r.pts[i];
+      for (const { it, box, lb } of boxes) {
+        if (seen.has(it.id)) continue;
+        const own = ends.has(it.id);
+        // The segment that lands on a part's own port may enter its bounding box (slanted mux edge).
+        // ...but only when that segment really leaves/enters through the port's open side.
+        const E0 = r.w.ends[0], E1 = r.w.ends[r.w.ends.length - 1];
+        const outward = (E, from, to) => { const v = D2V[E.dir]; return v && ((to[0] - from[0]) * v[0] + (to[1] - from[1]) * v[1]) > 1e-6; };
+        if (i === 1 && E0.id === it.id && outward(E0, a, b)) continue;
+        if (i === r.pts.length - 1 && E1.id === it.id && outward(E1, b, a)) continue;
+        if (hits(a, b, box, own ? -0.02 : CLEAR - 1e-6)) { seen.add(it.id); W.push({ line: r.w.line, msg: own ? `wire runs through ${it.id}: route it around (waypoint or route=)` : `wire passes ${hits(a, b, box, -0.02) ? 'through' : 'too close to'} ${it.id}: keep ≥${CLEAR} away` }); }
+        else if (lb && hits(a, b, lb, -0.02)) { seen.add(it.id); W.push({ line: r.w.line, msg: `wire cuts through the label of ${it.id}` }); }
+      }
+    }
+  }
+  // Different nets drawn on top of each other along the same line.
+  const segs = [];
+  routes.wires.forEach(r => { const net = r.w.ends[0].key || r.w.line; for (let i = 1; i < r.pts.length; i++) segs.push({ a: r.pts[i - 1], b: r.pts[i], net, line: r.w.line }); });
+  const reported = new Set();
+  for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
+    const s = segs[i], t = segs[j]; if (s.net === t.net) continue;
+    const k = s.line + ':' + t.line; if (reported.has(k)) continue;
+    const hz = Math.abs(s.a[1] - s.b[1]) < 1e-6 && Math.abs(t.a[1] - t.b[1]) < 1e-6 && Math.abs(s.a[1] - t.a[1]) < 1e-6;
+    const vt = Math.abs(s.a[0] - s.b[0]) < 1e-6 && Math.abs(t.a[0] - t.b[0]) < 1e-6 && Math.abs(s.a[0] - t.a[0]) < 1e-6;
+    const ax = hz ? 0 : 1;
+    if (!hz && !vt) continue;
+    const lo = Math.max(Math.min(s.a[ax], s.b[ax]), Math.min(t.a[ax], t.b[ax])), hi = Math.min(Math.max(s.a[ax], s.b[ax]), Math.max(t.a[ax], t.b[ax]));
+    if (hi - lo > 0.01) { reported.add(k); W.push({ line: t.line, msg: `wire runs on top of the wire on line ${s.line + 1}` }); }
+  }
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const A = boxes[i], B = boxes[j];
+    if (hits([A.box[0], A.box[1]], [A.box[2], A.box[3]], B.box, -0.02)) W.push({ line: B.it.line, msg: `${B.it.id} overlaps ${A.it.id}` });
+    else if ((A.lb && hits([A.lb[0], A.lb[1]], [A.lb[2], A.lb[3]], B.box, -0.02)) || (B.lb && hits([B.lb[0], B.lb[1]], [B.lb[2], B.lb[3]], A.box, -0.02))) W.push({ line: B.it.line, msg: `label collides between ${A.it.id} and ${B.it.id}` });
+  }
+  // One load, one driver: two different nets landing on the same port is a short.
+  const driversOf = new Map();
+  for (const r of routes.wires) {
+    const L = r.w.ends[r.w.ends.length - 1], D = r.w.ends[0];
+    if (!L.key || !D.key) continue;
+    if (!driversOf.has(L.key)) driversOf.set(L.key, new Map());
+    driversOf.get(L.key).set(D.key, r.w.line);
+  }
+  for (const [load, ds] of driversOf) if (ds.size > 1) {
+    const names = [...ds.keys()], line = Math.max(...ds.values());
+    W.push({ line, msg: `${load} has ${ds.size} drivers (${names.join(', ')}): a load takes one net` });
+  }
+  // Element-by-element wiring between arrays only runs straight if they share a pitch.
+  const seenPitch = new Set();
+  for (const r of routes.wires) {
+    if (!r.w.fromRange || seenPitch.has(r.w.line)) continue;
+    const A = model.ids.get(r.w.ends[0].id), B = model.ids.get(r.w.ends[r.w.ends.length - 1].id);
+    if (!A || !B || !A.arr || !B.arr || A.arr.name === B.arr.name) continue;
+    if (A.arr.dir === B.arr.dir && Math.abs(A.arr.pitch - B.arr.pitch) > 1e-6) {
+      seenPitch.add(r.w.line);
+      const p = Math.max(A.arr.pitch, B.arr.pitch);
+      W.push({ line: r.w.line, msg: `arrays ${A.arr.name} and ${B.arr.name} have different pitches (${fmt(A.arr.pitch)} vs ${fmt(B.arr.pitch)}): give both [pitch=${fmt(p)}] so each pair lines up` });
+    }
+  }
+  for (const it of parts) if (it.type === 'block' && it.w) {
+    const n = blockNeed(it);
+    if (it.w < n.w - 1e-6 || it.h < n.h - 1e-6) W.push({ line: it.line, msg: `${it.id} is too small for its port names and label: use at least size ${fmt(Math.max(it.w, n.w))}x${fmt(Math.max(it.h, n.h))}, or remove size to auto-fit` });
+  }
+  for (const r of routes.wires) if (r.lab && r.lab.score >= 20)
+    W.push({ line: r.w.line, msg: `no clear spot for net label "${r.w.label}": give the wire a longer straight run, or try [label=start|mid|end]` });
+  return W.sort((a, b) => a.line - b.line);
+}
+function firstDir(pts) {
+  for (let i = 1; i < pts.length; i++) { const dx = pts[i][0] - pts[0][0], dy = pts[i][1] - pts[0][1], l = Math.hypot(dx, dy); if (l > 1e-6) return { ux: dx / l, uy: dy / l, len: Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]) }; }
+  return { ux: 1, uy: 0, len: 1 };
+}
+// Decorations near the source: bus slash plus width, and the net label.
+function decorations(r) {
+  const { ux, uy, len } = firstDir(r.pts), [x0, y0] = r.pts[0], horiz = Math.abs(ux) > 0.5, o = {};
+  if (r.w.opts.bus) {
+    // Put the slash just past the driver's outline (stack shadows reach beyond the port).
+    let clear = 0;
+    const src = r.w.ends[0].id && model.ids.get(r.w.ends[0].id);
+    if (src) {
+      const b = absBox(src);
+      clear = horiz ? (ux > 0 ? b[2] - x0 : x0 - b[0]) : (uy > 0 ? b[3] - y0 : y0 - b[1]);
+      clear = Math.max(0, clear);
+    }
+    const t = Math.min(Math.max(0.2, clear + 0.15), len < 0.4 ? len / 2 : Math.max(0.2, len / 2));
+    o.bus = { ox: ux * t - 0.08, oy: uy * t - 0.12, x: x0 + ux * t, y: y0 + uy * t, anchor: horiz ? 's' : 'w' };
+  }
+  if (r.lab) o.label = r.lab;
+  return o;
+}
+
+/* ---------- net label placement ----------
+   Every label tries spots beside each segment of its wire (above/below a
+   horizontal run, right/left of a vertical one) and takes the one with the
+   lowest penalty: overlapping a part is worst, then another label, then a
+   wire. Ties prefer horizontal runs, roomy segments and the driver end.
+   [label=start|mid|end] restricts the choice to the first, longest or last
+   segment. */
+const LBL_W = 0.13, LBL_H = 0.26;
+function boxAt(x, y, a, w, h) {
+  const x1 = a.includes('w') ? x : a.includes('e') ? x - w : x - w / 2;
+  const y1 = a.includes('s') ? y : a.includes('n') ? y - h : y - h / 2;
+  return [x1, y1, x1 + w, y1 + h];
+}
+const overlap = (A, B, pad = 0) => A[0] < B[2] + pad && A[2] > B[0] - pad && A[1] < B[3] + pad && A[3] > B[1] - pad;
+function placeLabels(model, wires) {
+  const partBoxes = [], softBoxes = [], segs = [];
+  for (const it of model.items) {
+    if (it.kind === 'part') { partBoxes.push(absBox(it)); const lb = labelBox(it); if (lb) softBoxes.push(lb); }
+    if (it.kind === 'text') softBoxes.push(boxAt(it.x, it.y, 'c', disp(it.s).length * 0.17, 0.32));
+    if (it.kind === 'region') segs.push([[it.x1, it.y1], [it.x2, it.y1]], [[it.x2, it.y1], [it.x2, it.y2]], [[it.x1, it.y2], [it.x2, it.y2]], [[it.x1, it.y1], [it.x1, it.y2]]);
+  }
+  for (const r of wires) {
+    for (let i = 1; i < r.pts.length; i++) segs.push([r.pts[i - 1], r.pts[i]]);
+    const d = decorations(r);
+    if (d.bus) {
+      const bx = d.bus.x, by = d.bus.y, tw = 0.13 * String(r.w.opts.bus).length;
+      softBoxes.push([bx - 0.1, by - 0.14, bx + 0.1, by + 0.14]);                                    // the slash
+      softBoxes.push(d.bus.anchor === 's' ? [bx + 0.08 - tw / 2, by + 0.12, bx + 0.08 + tw / 2, by + 0.4]  // width above
+                                          : [bx + 0.08, by, bx + 0.08 + tw, by + 0.26]);                // width beside
+    }
+  }
+  for (const r of wires) {
+    r.lab = null;
+    if (!r.w.label) continue;
+    const w = disp(r.w.label).length * LBL_W + 0.06, h = LBL_H, P = r.pts, n = P.length - 1;
+    const segIdx = [...Array(n).keys()].filter(i => Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]) > 1e-6);
+    let pick = segIdx;
+    const want = r.w.opts.label;
+    if (want === 'start') pick = segIdx.slice(0, 1);
+    else if (want === 'end') pick = segIdx.slice(-1);
+    else if (want === 'mid') pick = [segIdx.reduce((a, i) => Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]) > Math.hypot(P[a + 1][0] - P[a][0], P[a + 1][1] - P[a][1]) ? i : a, segIdx[0])];
+    let best = null;
+    for (const i of pick) {
+      const [a, b] = [P[i], P[i + 1]], horiz = Math.abs(a[1] - b[1]) < 1e-6, L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const lo = horiz ? Math.min(a[0], b[0]) : Math.min(a[1], b[1]), hi = horiz ? Math.max(a[0], b[0]) : Math.max(a[1], b[1]);
+      const span = horiz ? w : h, room = L - span;
+      const centers = room > 0.3 ? [lo + 0.15 + span / 2, (lo + hi) / 2, hi - 0.15 - span / 2] : [(lo + hi) / 2];
+      const sides = horiz ? [['s', 0.04], ['n', -0.04]] : [['w', 0.07], ['e', -0.07]];
+      for (const c of centers) for (const [anc, off] of sides) {
+        const x = horiz ? c : a[0] + off, y = horiz ? a[1] + off : c;
+        const B = boxAt(x, y, anc, w, h);
+        let s = (horiz ? 0 : 3) + (off < 0 ? 0.4 : 0) + (room < 0.1 ? 4 : 0) + 0.15 * segIdx.indexOf(i) + 0.05 * Math.abs(c - (lo + hi) / 2);
+        for (const pb of partBoxes) if (overlap(B, pb, 0.02)) s += 100;
+        for (const sb of softBoxes) if (overlap(B, sb, 0.02)) s += 50;
+        for (const [p, q] of segs) if (overlap(B, [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])], -0.01)) s += 20;
+        if (!best || s < best.score) best = { x, y, anchor: anc, score: s, box: B };
+      }
+    }
+    if (best) { r.lab = best; softBoxes.push(best.box); }
+  }
+}
+
+/* =====================================================================
+   TikZ export
+   ===================================================================== */
+const ANCH = { c: 'center', n: 'north', s: 'south', e: 'east', w: 'west', ne: 'north east', nw: 'north west', se: 'south east', sw: 'south west' };
+function texEsc(s) { return /[$\\]/.test(s) ? s : s.replace(/[_&%#]/g, '\\$&'); }
+const P2 = (x, y) => `(${fmt(x)},${fmt(y)})`;
+// Extra TikZ options for a coloured part: outlines get edge=, filled shapes also fill= and fill opacity=.
+function partStyle(st, closed) {
+  if (!st) return '';
+  let s = st.edge ? `, draw=${texColor(st.edge)}` : '';
+  if (closed) { if (st.fill) s += `, fill=${texColor(st.fill)}`; if (st.opacity != null) s += `, fill opacity=${fmt(st.opacity / 100)}`; }
+  return s;
+}
+const hasPaint = it => it.edge || it.fill || it.opacity != null;
+function primTikz(p, labelTex, st) {
+  if (p.path) {
+    let s = '', closed = false;
+    for (const g of p.path) {
+      if (g[0] === 'M') s += (s ? ' ' : '') + P2(g[1], g[2]);
+      else if (g[0] === 'L') s += ' -- ' + P2(g[1], g[2]);
+      else if (g[0] === 'C') s += ` .. controls ${P2(g[1], g[2])} and ${P2(g[3], g[4])} .. ${P2(g[5], g[6])}`;
+      else { s += ' -- cycle'; closed = true; }
+    }
+    return `\\draw[${closed ? 'dtz part' : 'dtz line'}${partStyle(st, closed)}] ${s};`;
+  }
+  if (p.circle) return `\\draw[dtz part${partStyle(st, true)}] ${P2(p.circle[0], p.circle[1])} circle[radius=${fmt(p.circle[2])}];`;
+  const style = p.sz === 'n' ? 'dtz lbl' : 'dtz txt', a = (p.a === 'c' ? '' : `, anchor=${ANCH[p.a]}`) + (p.rot ? `, rotate=${p.rot}` : '');
+  if (p.label) return `\\node[${style}${a}] at ${P2(p.at[0], p.at[1])} {${labelTex}};`;
+  return `\\node[${style}${a}] at ${P2(p.at[0], p.at[1])} {${texEsc(p.text)}};`;
+}
+// All default colours go through dtzfg (ink), dtzbg (paper) and dtzmute (regions),
+// so [dtz dark] on a tikzpicture turns the whole drawing dark.
+const STYLES = String.raw`\colorlet{dtzfg}{black}
+\colorlet{dtzbg}{white}
+\colorlet{dtzmute}{gray}
+\tikzset{
+  dtz part/.style   = {line width=0.7pt, draw=dtzfg, fill=dtzbg, line join=round},
+  dtz line/.style   = {line width=0.7pt, draw=dtzfg, line join=round, line cap=round},
+  dtz wire/.style   = {line width=0.5pt, draw=dtzfg, line join=round},
+  dtz bus/.style    = {line width=1.3pt, draw=dtzfg, line join=round},
+  dtz region/.style = {densely dashed, rounded corners=3pt, line width=0.5pt, draw=dtzmute},
+  dtz txt/.style    = {font=\scriptsize, inner sep=1pt, text=dtzfg},
+  dtz lbl/.style    = {font=\small, inner sep=1pt, text=dtzfg},
+  dtz note/.style   = {font=\small, text=dtzfg},
+  dtz dot/.style    = {fill=dtzfg},
+  dtz dark/.style   = {/utils/exec={\colorlet{dtzfg}{black!10}\colorlet{dtzbg}{black!88}\colorlet{dtzmute}{black!45}},
+                       background rectangle/.style={fill=black!88}, show background rectangle},
+}`;
+function picDef(type) {
+  const sh = SH[type], body = [];
+  for (const p of sh.prims) body.push('    ' + primTikz(p, '#1'));
+  for (const [k, v] of Object.entries(sh.ports)) body.push(`    \\coordinate (-${k}) at ${P2(v.x, v.y)};`);
+  return `  pics/${sh.pic}/.style={code={\n${body.join('\n')}\n  }},\n  pics/${sh.pic}/.default={${texEsc(sh.def)}},`;
+}
+function libraryTikz(types) { return `\\tikzset{\n${types.map(picDef).join('\n')}\n}`; }
+function tikzPicture(model, routes, theme = ($('#expTheme') || {}).value || 'light') {
+  const o = [theme === 'dark' ? '\\begin{tikzpicture}[dtz dark]' : '\\begin{tikzpicture}'], I = model.items;
+  const regions = I.filter(i => i.kind === 'region'), parts = I.filter(i => i.kind === 'part');
+  if (regions.length) o.push('  % regions');
+  for (const r of regions) {
+    o.push(`  \\draw[dtz region] ${P2(r.x1, r.y1)} rectangle ${P2(r.x2, r.y2)};`);
+    if (r.s) o.push(`  \\node[dtz txt, anchor=north west, text=dtzmute] at ${P2(r.x1 + 0.05, r.y2 - 0.05)} {${texEsc(r.s)}};`);
+  }
+  if (parts.length) o.push('  % parts');
+  for (const it of parts) {
+    if (it.type === 'block' || it.stack || it.rot || it.mirror || hasPaint(it)) {   // drawn inline: upright text, own colours
+      const sh = shapeOf(it);
+      o.push(`  \\begin{scope}[shift={${P2(it.x, it.y)}}, name prefix=${it.id}-]  % ${it.stack ? `stack of ${it.stack} ${it.type}` : `${it.type} ${it.id}`}${it.rot ? ` rot=${it.rot}` : ''}${it.mirror ? ' mirror' : ''}`);
+      for (const p of sh.prims) o.push('    ' + primTikz(p, texEsc(labelOf(it)), hasPaint(it) ? it : null));
+      for (const [k, v] of Object.entries(sh.ports)) o.push(`    \\coordinate (${k}) at ${P2(v.x, v.y)};`);
+      o.push('  \\end{scope}');
+    } else {
+      const arg = it.label != null || it.type === 'in' || it.type === 'out' ? `=${'{' + texEsc(labelOf(it)) + '}'}` : '';
+      o.push(`  \\pic (${it.id}) at ${P2(it.x, it.y)} {${SH[it.type].pic}${arg}};`);
+    }
+  }
+  if (routes.wires.length) o.push('  % wires');
+  for (const r of routes.wires) {
+    const w = r.w, paint = (w.opts.color ? `, draw=${texColor(w.opts.color)}` : '') + (w.opts.opacity != null ? `, draw opacity=${fmt(w.opts.opacity / 100)}` : '');
+    const st = [w.opts.bus ? 'dtz bus' : 'dtz wire', ...w.opts.extra].join(', ') + paint;
+    o.push(`  \\draw[${st}] ${r.tk};`);
+    const d = decorations(r), base = w.ends[0].tikz;
+    if (d.bus) o.push(`  \\draw[dtz wire${paint}] ($${base}+(${fmt(d.bus.ox)},${fmt(d.bus.oy)})$) -- ++(0.16,0.24) node[dtz txt, anchor=${ANCH[d.bus.anchor]}] {${texEsc(w.opts.bus)}};`);
+    if (d.label) o.push(`  \\node[dtz txt, anchor=${ANCH[d.label.anchor]}] at ${P2(d.label.x, d.label.y)} {${texEsc(w.label)}};`);
+  }
+  const dots = [...routes.autoDots, ...I.filter(i => i.kind === 'dot').map(d => [d.x, d.y])];
+  for (const [x, y] of dots) o.push(`  \\fill[dtz dot] ${P2(x, y)} circle[radius=1.4pt];`);
+  for (const t of I.filter(i => i.kind === 'text')) o.push(`  \\node[dtz note] at ${P2(t.x, t.y)} {${texEsc(t.s)}};`);
+  o.push('\\end{tikzpicture}');
+  return o.join('\n');
+}
+function usedTypes(model) { return [...new Set(model.items.filter(i => i.kind === 'part' && i.type !== 'block').map(i => i.type))]; }
+
+/* =====================================================================
+   SVG rendering
+   ===================================================================== */
+const SVGNS = 'http://www.w3.org/2000/svg';
+const disp = s => String(s).replace(/\\times/g, '×').replace(/\$/g, '').replace(/\\_/g, '_').replace(/\\(overline|mathrm|textrm|text)\{([^}]*)\}/g, '$2').replace(/\\([a-zA-Z]+)/g, '$1').replace(/[{}]/g, '');
+// Palette for drawing. PAINT is the editor's theme on screen and the export theme while exporting.
+const THEMES = {
+  light: { fg: '#1a1a1a', bg: '#ffffff', mute: '#8a8f98', muteText: '#6b7280' },
+  dark:  { fg: '#e6e6e6', bg: '#1f1f1f', mute: '#73767c', muteText: '#9aa0a8' },   // = black!10 / black!88 / black!45 in TikZ
+};
+let PAINT = THEMES.light, uiTheme = 'light';
+try { if (localStorage.getItem('digitikz.theme') === 'dark') uiTheme = 'dark'; } catch (e) {}
+function svgText(s, x, y, a, sz, extra = '', fill = PAINT.fg) {
+  const ta = a.includes('w') ? 'start' : a.includes('e') ? 'end' : 'middle';
+  const db = a.includes('n') ? 'hanging' : a.includes('s') ? 'auto' : 'central';
+  const dy = a.includes('s') ? -1.5 : a.includes('n') ? 1 : 0;
+  const fs = sz === 'n' ? 12 : 9.5;
+  return `<text x="${fmt(x)}" y="${fmt(y + dy)}" text-anchor="${ta}" dominant-baseline="${db}" font-size="${fs}" font-family="Latin Modern Roman, CMU Serif, Cambria, Georgia, serif" fill="${fill}" ${extra}>${escH(disp(s))}</text>`;
+}
+function primsSVG(prims, label, st = {}) {
+  let o = '';
+  const edge = st.edge || PAINT.fg, fill = st.fill || PAINT.bg, fo = st.opacity != null ? ` fill-opacity="${fmt(st.opacity / 100)}"` : '';
+  for (const p of prims) {
+    if (p.path) {
+      const d = p.path.map(g => g[0] === 'Z' ? 'Z' : g[0] + g.slice(1).map((v, i) => fmt(i % 2 ? -v * S : v * S)).join(' ')).join(' ');
+      const closed = p.path.some(g => g[0] === 'Z');
+      o += `<path d="${d}" fill="${closed ? fill : 'none'}"${closed ? fo : ''} stroke="${edge}" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>`;
+    } else if (p.circle) o += `<circle cx="${fmt(p.circle[0] * S)}" cy="${fmt(-p.circle[1] * S)}" r="${fmt(p.circle[2] * S)}" fill="${fill}"${fo} stroke="${edge}" stroke-width="1.4"/>`;
+    else {
+      const s = p.label ? label : p.text;
+      if (s) o += svgText(s, p.at[0] * S, -p.at[1] * S, p.a, p.sz, p.rot ? `transform="rotate(${-p.rot} ${fmt(p.at[0] * S)} ${fmt(-p.at[1] * S)})"` : '');
+    }
+  }
+  return o;
+}
+const COLORS = new Set(['red', 'blue', 'green', 'orange', 'purple', 'gray', 'black', 'cyan', 'magenta', 'brown', 'teal', 'violet', 'olive', 'lime', 'pink']);
+// The drawing as SVG markup in the current PAINT; ov = editor-only overlay (ports).
+function contentSVG() {
+  const I = model.items; let o = '', ov = '';
+  for (const r of I.filter(i => i.kind === 'region')) {
+    const x = r.x1 * S, y = -r.y2 * S, w = (r.x2 - r.x1) * S, h = (r.y2 - r.y1) * S;
+    o += `<g class="region${selLine === r.line ? ' sel' : ''}" data-line="${r.line}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="none" stroke="transparent" stroke-width="10" style="cursor:move"/><path d="M${x} ${y}h${w}v${h}h${-w}z" fill="none" stroke="${PAINT.mute}" stroke-width="1" stroke-dasharray="5 3"/>${r.s ? svgText(r.s, x + 3, y + 3, 'nw', 's', 'style="cursor:move"', PAINT.muteText) : ''}</g>`;
+  }
+  for (const it of I.filter(i => i.kind === 'part')) {
+    const sh = shapeOf(it), [bx1, by1, bx2, by2] = sh.box;
+    o += `<g class="part${selLine === it.line ? ' sel' : ''}" data-line="${it.line}" transform="translate(${fmt(it.x * S)},${fmt(-it.y * S)})"><rect x="${bx1 * S - 3}" y="${-by2 * S - 3}" width="${(bx2 - bx1) * S + 6}" height="${(by2 - by1) * S + 6}" fill="transparent"/>${primsSVG(sh.prims, labelOf(it), it)}</g>`;
+    for (const [k, v] of Object.entries(sh.ports))
+      ov += `<circle class="port" data-port="${it.id}.${k}" cx="${fmt((it.x + v.x) * S)}" cy="${fmt(-(it.y + v.y) * S)}" r="4.5"><title>${it.id}.${k}</title></circle>`;
+  }
+  routes.wires.forEach((r, k) => {
+    const w = r.w, pts = r.pts.map(([x, y]) => `${fmt(x * S)},${fmt(-y * S)}`).join(' ');
+    const col = w.opts.color || w.opts.extra.find(e => COLORS.has(e)) || PAINT.fg;
+    const wop = w.opts.opacity != null ? ` stroke-opacity="${fmt(w.opts.opacity / 100)}"` : '';
+    const dash = w.opts.extra.some(e => /dash|dott/.test(e)) ? ' stroke-dasharray="5 3"' : '';
+    const arr = w.opts.extra.some(e => e === '->' || e === '-latex' || e === '-stealth') ? ' marker-end="url(#arr)"' : '';
+    let dec = '';
+    const d = decorations(r);
+    if (d.bus) dec += `<line x1="${fmt((d.bus.x - 0.08) * S)}" y1="${fmt(-(d.bus.y - 0.12) * S)}" x2="${fmt((d.bus.x + 0.08) * S)}" y2="${fmt(-(d.bus.y + 0.12) * S)}" stroke="${col}"${wop} stroke-width="1"/>` + svgText(w.opts.bus, (d.bus.x + 0.08) * S, -(d.bus.y + 0.12) * S, d.bus.anchor, 's');
+    if (d.label) dec += svgText(w.label, d.label.x * S, -d.label.y * S, d.label.anchor, 's');
+    // Every straight piece of the wire is a drag handle that moves sideways.
+    let tr = '';
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const [p, q] = [r.pts[i], r.pts[i + 1]];
+      if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 1e-6) continue;
+      const vert = Math.abs(p[0] - q[0]) < 1e-6;
+      tr += `<line class="seg" data-seg="${k}:${i}" x1="${fmt(p[0] * S)}" y1="${fmt(-p[1] * S)}" x2="${fmt(q[0] * S)}" y2="${fmt(-q[1] * S)}" stroke="transparent" stroke-width="10" style="cursor:${vert ? 'ew-resize' : 'ns-resize'}"><title>drag to shift this segment</title></line>`;
+    }
+    o += `<g class="wire${selLine === w.line ? ' sel' : ''}" data-line="${w.line}"><polyline points="${pts}" fill="none" stroke="transparent" stroke-width="10"/><polyline class="vis" points="${pts}" fill="none" stroke="${col}"${wop} stroke-width="${w.opts.bus ? 2.6 : 1.1}" stroke-linejoin="round"${dash}${arr}/>${tr}${dec}</g>`;
+  });
+  for (const [x, y] of routes.autoDots) o += `<circle cx="${fmt(x * S)}" cy="${fmt(-y * S)}" r="2.6" fill="${PAINT.fg}"/>`;
+  for (const d of I.filter(i => i.kind === 'dot')) o += `<g class="part${selLine === d.line ? ' sel' : ''}" data-line="${d.line}"><circle cx="${fmt(d.x * S)}" cy="${fmt(-d.y * S)}" r="7" fill="transparent"/><circle cx="${fmt(d.x * S)}" cy="${fmt(-d.y * S)}" r="2.6" fill="${PAINT.fg}" stroke="${PAINT.fg}"/></g>`;
+  for (const t of I.filter(i => i.kind === 'text')) o += `<g class="part${selLine === t.line ? ' sel' : ''}" data-line="${t.line}">${svgText(t.s, t.x * S, -t.y * S, 'c', 'n')}</g>`;
+  return { o, ov };
+}
+function renderSVG() {
+  PAINT = THEMES[uiTheme];
+  const I = model.items, c = contentSVG(); let ov = c.ov;
+  $('#content').innerHTML = c.o;
+  renderProps();
+  const sb = itemAt(selLine);
+  if (sb && sb.kind === 'part' && sb.type === 'block' && !sb.arr && !sb.stack && !sb.rot && !sb.mirror) {
+    const b = shapeOf(sb);
+    ov += `<rect class="rsz" data-resize="1" x="${fmt((sb.x + b.W / 2) * S - 5)}" y="${fmt(-(sb.y - b.H / 2) * S - 5)}" width="10" height="10" rx="2"><title>drag to resize (${fmt(b.W)}x${fmt(b.H)})</title></rect>`;
+  }
+  // A selected wire shows handles on its ends: drag one onto another port to re-connect it.
+  let srcDone = false;
+  routes.wires.forEach((r, k) => {
+    if (r.w.line !== selLine) return;
+    const h = (p, which) => `<circle class="wend" data-wend="${k}:${which}" cx="${fmt(p[0] * S)}" cy="${fmt(-p[1] * S)}" r="5"><title>drag onto another port to re-connect</title></circle>`;
+    if (!srcDone || r.w.fromRange) { ov += h(r.pts[0], 0); srcDone = true; }   // range elements each have their own driver
+    ov += h(r.pts[r.pts.length - 1], 1);
+  });
+  $('#overlay').innerHTML = ov + '<polyline id="draft" pointer-events="none" fill="none" stroke="#2563eb" stroke-width="1.2" stroke-dasharray="4 3" points=""/>';
+}
+
+/* =====================================================================
+   Editor (textarea over a highlighted <pre>)
+   ===================================================================== */
+const ed = $('#ed'), hl = $('#hl');
+const KW = new Set(['wire', 'text', 'region', 'dot', 'block', 'array', ...Object.keys(SH)]);
+function hlCode(code) {
+  const re = /("(?:[^"\\]|\\.)*"?)|(\(\s*-?[\d.]+\s*,\s*-?[\d.]+\s*\))|(->)|(\[[^\]]*\]?)|\b((?:in|out|top|bot):)|([A-Za-z_][\w]*)(\.[A-Za-z_]\w*)?|(\s+|.)/g;
+  let o = '', m, first = true;
+  while ((m = re.exec(code))) {
+    if (m[1]) o += `<span class="s">${escH(m[1])}</span>`;
+    else if (m[2]) o += `<span class="p">${escH(m[2])}</span>`;
+    else if (m[3]) o += `<span class="o">-&gt;</span>`;
+    else if (m[4]) o += `<span class="o">${escH(m[4])}</span>`;
+    else if (m[5]) o += `<span class="k" style="font-weight:400">${m[5]}</span>`;
+    else if (m[6]) {
+      if (first && KW.has(m[6]) && !m[7]) o += `<span class="k">${m[6]}</span>`;
+      else if (m[6] === 'at' || m[6] === 'size') o += `<span class="c" style="font-style:normal">${m[6]}</span>`;
+      else o += `<span class="id">${escH(m[6])}</span>${m[7] ? `<span class="pt">${escH(m[7])}</span>` : ''}`;
+    } else { o += escH(m[8]); if (!/^\s+$/.test(m[8])) first = false; continue; }
+    first = false;
+  }
+  return o;
+}
+function renderHL() {
+  const bad = new Set(model.errors.map(e => e.line)), warn = new Set((model.warns || []).map(e => e.line));
+  hl.innerHTML = src.split('\n').map((l, i) => {
+    const ci = commentIdx(l), code = ci < 0 ? l : l.slice(0, ci), com = ci < 0 ? '' : l.slice(ci);
+    return `<div class="ln${i === selLine ? ' cur' : ''}${bad.has(i) ? ' bad' : warn.has(i) ? ' warn' : ''}">${hlCode(code)}${com ? `<span class="c">${escH(com)}</span>` : ''}${l ? '' : ' '}</div>`;
+  }).join('') + '<div class="ln"> </div>';
+  hl.scrollTop = ed.scrollTop; hl.scrollLeft = ed.scrollLeft;
+}
+ed.addEventListener('scroll', () => { hl.scrollTop = ed.scrollTop; hl.scrollLeft = ed.scrollLeft; });
+
+/* =====================================================================
+   State, history, output
+   ===================================================================== */
+let src = '', model = { items: [], errors: [], ids: new Map() }, routes = { wires: [], autoDots: [] }, selLine = -1, tab = 'pic';
+const hist = [], H_MAX = 200; let hIdx = -1, commitT = null;
+function rebuild() {
+  model = parse(src); routes = computeRoutes(model); model.warns = lint(model, routes);
+  renderSVG(); renderHL(); renderErrs(); renderOut();
+  const np = model.items.filter(i => i.kind === 'part').length, nw = routes.wires.length;
+  $('#cnt').textContent = `${np} part${np === 1 ? '' : 's'} · ${nw} wire${nw === 1 ? '' : 's'}`;
+}
+function setSrc(s, { commit = true, keepCaret = true } = {}) {
+  const a = ed.selectionStart, b = ed.selectionEnd;
+  src = s; if (ed.value !== s) { ed.value = s; if (keepCaret) { ed.selectionStart = Math.min(a, s.length); ed.selectionEnd = Math.min(b, s.length); } }
+  rebuild();
+  if (commit) commitNow();
+}
+function commitNow() {
+  clearTimeout(commitT);
+  if (hist[hIdx] === src) return;
+  hist.splice(hIdx + 1); hist.push(src); if (hist.length > H_MAX) hist.shift(); hIdx = hist.length - 1;
+  try { localStorage.setItem('digitikz.src', src); } catch (e) {}
+}
+function undo() { if (hIdx > 0) { hIdx--; src = hist[hIdx]; ed.value = src; rebuild(); try { localStorage.setItem('digitikz.src', src); } catch (e) {} } }
+function redo() { if (hIdx < hist.length - 1) { hIdx++; src = hist[hIdx]; ed.value = src; rebuild(); try { localStorage.setItem('digitikz.src', src); } catch (e) {} } }
+let parseT = null;
+ed.addEventListener('input', () => {
+  src = ed.value; renderHL();
+  clearTimeout(parseT); parseT = setTimeout(rebuild, 150);
+  clearTimeout(commitT); commitT = setTimeout(commitNow, 700);
+});
+const caretLine = () => ed.value.slice(0, ed.selectionStart).split('\n').length - 1;
+['keyup', 'click'].forEach(ev => ed.addEventListener(ev, () => { const l = caretLine(); if (l !== selLine) { selLine = l; renderSVG(); renderHL(); } }));
+
+function renderErrs() {
+  const e = $('#errs');
+  const errs = model.errors.map(x => `<div data-l="${x.line}">line ${x.line + 1}: ${escH(x.msg)}</div>`).join('');
+  const warns = (model.warns || []).map(x => `<div class="w" data-l="${x.line}">⚠ line ${x.line + 1}: ${escH(x.msg)}</div>`).join('');
+  e.innerHTML = errs + warns || '<div class="ok">✓ no errors · layout clean</div>';
+}
+$('#errs').addEventListener('click', ev => { const d = ev.target.closest('[data-l]'); if (d) gotoLine(+d.dataset.l); });
+function gotoLine(l) {
+  const lines = src.split('\n'); let p = 0; for (let i = 0; i < l; i++) p += lines[i].length + 1;
+  ed.focus(); ed.setSelectionRange(p, p + (lines[l] || '').length);
+  ed.scrollTop = Math.max(0, l * 19 - ed.clientHeight / 3);
+  selLine = l; renderSVG(); renderHL();
+}
+function outText() {
+  const pic = tikzPicture(model, routes);
+  if (tab === 'pic') return `% Needs \\usepackage{digitikz} (see the digitikz.sty tab)\n${pic}\n`;
+  if (tab === 'tex') return `\\documentclass[tikz,border=${$('#expTheme').value === 'dark' ? '0pt' : '4pt'}]{standalone}\n\\usetikzlibrary{calc,backgrounds}\n${STYLES}\n${libraryTikz(usedTypes(model))}\n\\begin{document}\n${pic}\n\\end{document}\n`;
+  return `% digitikz.sty: TikZ pics for digital block diagrams (generated by DigiTikZ)\n% Usage: \\pic (FF1) at (2,0) {dff={label}};  then wire to (FF1-d), (FF1-clk), (FF1-q)\n\\NeedsTeXFormat{LaTeX2e}\n\\ProvidesPackage{digitikz}\n\\RequirePackage{tikz}\n\\usetikzlibrary{calc,backgrounds}\n${STYLES}\n${libraryTikz(Object.keys(SH))}\n\\endinput\n`;
+}
+function renderOut() { $('#out').value = outText(); }
+document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
+  tab = b.dataset.tab; document.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x === b)); renderOut();
+}));
+$('#bCopy').onclick = () => { navigator.clipboard.writeText($('#out').value).then(() => flash('#bCopy', 'Copied')); };
+$('#bDl').onclick = () => download(tab === 'sty' ? 'digitikz.sty' : tab === 'tex' ? 'diagram.tex' : 'diagram_tikz.tex', $('#out').value);
+function flash(sel, t) { const b = $(sel), o = b.textContent; b.textContent = t; setTimeout(() => b.textContent = o, 900); }
+function download(name, text, type = 'text/plain') {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* =====================================================================
+   Text patching from canvas actions
+   ===================================================================== */
+const COORD_RE = /\(\s*-?\d*\.?\d+\s*,\s*-?\d*\.?\d+\s*\)/g;
+const getLines = () => src.split('\n');
+function patchLine(li, fn) { const ls = getLines(); ls[li] = fn(ls[li]); setSrc(ls.join('\n'), { commit: false }); }
+function codeAndComment(l) { const ci = commentIdx(l); return ci < 0 ? [l, ''] : [l.slice(0, ci), l.slice(ci)]; }
+function replaceCoords(l, pts) {
+  let [code, com] = codeAndComment(l), i = 0;
+  const parts = code.split(/("(?:[^"\\]|\\.)*")/);
+  for (let k = 0; k < parts.length; k += 2) parts[k] = parts[k].replace(COORD_RE, m => i < pts.length ? P2(...pts[i++]) : m);
+  code = parts.join('');
+  if (i === 0 && pts.length) { const m = /^(\s*\S+\s+\S+)/.exec(code); code = m ? m[1] + ` at ${P2(...pts[0])}` + code.slice(m[1].length) : code + ` ${P2(...pts[0])}`; }
+  return code + com;
+}
+function replaceLabel(l, s, afterTokens = 2) {
+  let [code, com] = codeAndComment(l); const q = '"' + s.replace(/"/g, '\\"') + '"';
+  if (/"(?:[^"\\]|\\.)*"/.test(code)) code = code.replace(/"(?:[^"\\]|\\.)*"/, () => q);
+  else { const m = new RegExp(`^(\\s*(?:\\S+\\s+){${afterTokens - 1}}\\S+(?:\\s+at)?(?:\\s*\\([^)]*\\))?)`).exec(code); code = m ? m[1] + ' ' + q + code.slice(m[1].length) : code + ' ' + q; }
+  return code + com;
+}
+// Rewrite one wire line through its parts: { chain:[refs], dests:[refs], opts:[raw], label }.
+function editWire(l, fn) {
+  const [code, com] = codeAndComment(l), S0 = splitWire(tokenize(code.trim()));
+  const ref = p => p.ref !== undefined ? p.ref : P2(p.x, p.y);
+  const W = { chain: S0.chain.map(ref), dests: S0.dests.map(ref), opts: S0.opts.flatMap(o => o.split(',').map(s => s.trim()).filter(Boolean)), label: S0.label };
+  fn(W);
+  let s = 'wire ' + W.chain.join(' -> ') + (W.dests.length ? ', ' + W.dests.join(', ') : '');
+  if (W.opts.length) s += ' [' + W.opts.join(', ') + ']';
+  if (W.label != null) s += ' "' + W.label.replace(/"/g, '\\"') + '"';
+  return /^\s*/.exec(l)[0] + s + (com ? '  ' + com.trimStart() : '');
+}
+const setWireOpt = (W, key, v) => { W.opts = W.opts.filter(o => !new RegExp(`^${key}\\s*=`).test(o)); if (v != null) W.opts.push(`${key}=${fmt(v)}`); };
+function patchLines(lines, fn) { const ls = getLines(); for (const li of new Set(lines)) ls[li] = fn(ls[li]); setSrc(ls.join('\n'), { commit: false }); }
+// How a port is written in a wire: bare id for single-port parts.
+const shortRef = r => { const [id] = r.split('.'); const it = model.ids.get(id); return it && Object.keys(shapeOf(it).ports).length === 1 ? id : r; };
+// Edit the [options] of a part or array line (quoted labels are left alone).
+function setPartOpts(l, fn) {
+  let [code, com] = codeAndComment(l);
+  const parts = code.split(/("(?:[^"\\]|\\.)*")/);
+  let at = -1, m = null;
+  for (let k = 0; k < parts.length; k += 2) if ((m = /\[([^\]]*)\]/.exec(parts[k]))) { at = k; break; }
+  const os = fn(at >= 0 ? m[1].split(',').map(s => s.trim()).filter(Boolean) : []);
+  const br = os.length ? `[${os.join(', ')}]` : '';
+  if (at >= 0) parts[at] = parts[at].replace(/\s*\[[^\]]*\]/, br ? ' ' + br : '');
+  code = parts.join('');
+  if (at < 0 && br) code = code.replace(/\s*$/, '') + ' ' + br;
+  return code + com;
+}
+function replaceSize(l, w, h) {
+  let [code, com] = codeAndComment(l); const s = `size ${fmt(w)}x${fmt(h)}`;
+  const parts = code.split(/("(?:[^"\\]|\\.)*")/); let done = false;
+  for (let k = 0; k < parts.length; k += 2) parts[k] = parts[k].replace(/\bsize\s+\d*\.?\d+x\d*\.?\d+/, m => { done = true; return s; });
+  code = parts.join('');
+  if (!done) code = code.replace(/\s*$/, '') + ' ' + s;
+  return code + com;
+}
+// Smallest block that still fits its ports at the 0.5 pitch.
+function minBlock(it) { return blockNeed(it); }
+// Shift segment i of an orthogonal polyline to coordinate v (sideways).
+// A segment touching a port gets a 0.25 stub first, so the wire still leaves
+// the port straight and then jogs. Duplicate and collinear points are dropped,
+// so the interior points are exactly the waypoints the wire needs.
+function reshapePath(pts, i, v) {
+  let A = pts.map(p => [p[0], p[1]]);
+  const ax = Math.abs(A[i][1] - A[i + 1][1]) < 1e-6 ? 1 : 0;
+  const stub = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = Math.min(0.25, L / 2) / L; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
+  // Two copies of each stub point: one stays in line with the port, the other moves with the segment.
+  if (i === A.length - 2) { const s = stub(A[A.length - 1], A[A.length - 2]); A.splice(A.length - 1, 0, [s[0], s[1]], [s[0], s[1]]); }
+  if (i === 0) { const s = stub(A[0], A[1]); A.splice(1, 0, [s[0], s[1]], [s[0], s[1]]); i = 2; }
+  A[i][ax] = v; A[i + 1][ax] = v;
+  const same = (a, b) => Math.abs(a - b) < 1e-6;
+  A = A.filter((p, k, arr) => k === 0 || !(same(p[0], arr[k - 1][0]) && same(p[1], arr[k - 1][1])));
+  for (let k = 1; k < A.length - 1;) {
+    const [a, b, c] = [A[k - 1], A[k], A[k + 1]];
+    if ((same(a[0], b[0]) && same(b[0], c[0])) || (same(a[1], b[1]) && same(b[1], c[1]))) A.splice(k, 1); else k++;
+  }
+  return A;
+}
+// Replace a line that generates several wires (a range like R[*], or a fanout
+// list) with one plain line per wire, in the same order, so one of them can be
+// edited on its own. Options carry over; the net name stays on the first.
+function explodeLine(L) {
+  const rs = routes.wires.filter(q => q.w.line === L);
+  let opts = [], label = null;
+  editWire(getLines()[L], W => { opts = W.opts; label = W.label; });
+  const ref = e => e.key ? shortRef(e.key) : P2(e.x, e.y);
+  const lines = rs.map((q, j) => `wire ${q.w.ends.map(ref).join(' -> ')}` + (opts.length ? ` [${opts.join(', ')}]` : '') + (j === 0 && label != null ? ` "${label.replace(/"/g, '\\"')}"` : ''));
+  const ls = getLines(); ls.splice(L, 1, ...lines);
+  setSrc(ls.join('\n'), { commit: false });
+}
+// The port that drives a load, if a wire already lands on it.
+function driverOf(key) {
+  const r = routes.wires.find(q => q.w.ends[q.w.ends.length - 1].key === key);
+  return r && r.w.ends[0].key ? r.w.ends[0].key : null;
+}
+// Connect two ports from the canvas. Dragging from a load that is already
+// driven (or onto one) joins that net, and a new load on an existing simple
+// net is appended to its line as a fanout: wire A.q -> B.d, C.d
+function connect(a, b) {
+  const pa = resolveEnd({ ref: a }, model.ids), pb = resolveEnd({ ref: b }, model.ids);
+  if (pa.dir === 'l' && pb.dir === 'r') { [a, b] = [b, a]; }
+  let src = a, dst = b;
+  const da = driverOf(a), db = driverOf(b);
+  if (da) src = da;                                   // started on a driven load: tap its net
+  else if (db && resolveEnd({ ref: a }, model.ids).dir === 'l') { src = db; dst = a; }  // two loads, the other is driven
+  if (src === dst || driverOf(dst) === src) return;
+  const host = routes.wires.find(q => q.w.ends.length === 2 && q.w.ends[0].key === src);
+  if (host) { patchLines([host.w.line], l => editWire(l, W => W.dests.push(shortRef(dst)))); selLine = host.w.line; commitNow(); }
+  else selLine = appendLine(`wire ${shortRef(src)} -> ${shortRef(dst)}`);
+}
+function itemAt(line) { return model.items.find(i => i.line === line); }
+function deleteSel() {
+  const it = itemAt(selLine); if (!it) return;
+  const kill = new Set([it.line]);
+  // Every part on this line (all elements of an array) takes its wires with it.
+  const ids = new Set(model.items.filter(i => i.kind === 'part' && i.line === it.line).map(i => i.id));
+  if (it.kind === 'part') for (const w of model.items) if (w.kind === 'wire' && (w.pts.some(p => p.ref && ids.has(p.ref.split('.')[0])) || (it.arr && w.fromRange && (w.ends || []).some(e => ids.has(e.id))))) kill.add(w.line);
+  setSrc(getLines().filter((_, i) => !kill.has(i)).join('\n'));
+  selLine = -1; rebuild();
+}
+function appendLine(s) { const t = src.replace(/\s*$/, ''); setSrc((t ? t + '\n' : '') + s + '\n'); return getLines().length - 2; }
+function freshId(prefix) { let n = 0; while (model.ids.has(prefix + n)) n++; return prefix + n; }
+function addThing(type, x, y) {
+  x = snap(x); y = snap(y); let line;
+  if (type === 'text') line = `text "note" at ${P2(x, y)}`;
+  else if (type === 'region') line = `region "clock domain" ${P2(x - 2, y - 1.5)} ${P2(x + 2, y + 1.5)}`;
+  else if (type === 'dot') line = `dot ${P2(x, y)}`;
+  else if (type === 'block') line = `block ${freshId('B')} at ${P2(x, y)} "block" in:a,b,>clk out:y`;
+  else if (/^(reg|mux)(arr|stack)$/.test(type)) {
+    const reg = type.startsWith('reg'), stack = type.endsWith('stack');
+    let nm = reg ? 'R' : 'M', k = 0;
+    const used = s => (model.arrays && model.arrays.has(s)) || model.ids.has(s) || [...model.ids.keys()].some(id => new RegExp(`^${s}\\d+$`).test(id));
+    while (used(nm + (k ? String.fromCharCode(64 + k) : ''))) k++;
+    nm += k ? String.fromCharCode(64 + k) : '';
+    line = `array ${reg ? 'dff' : 'mux2'} ${nm} x${stack ? 8 : 4} at ${P2(x, y)}${stack ? ' [stack]' : ''}`;
+  }
+  else line = `${type} ${freshId(SH[type].prefix)} at ${P2(x, y)}`;
+  selLine = appendLine(line); rebuild();
+}
+
+/* =====================================================================
+   Canvas interaction
+   ===================================================================== */
+const cv = $('#cv'), world = $('#world');
+let view = { tx: 200, ty: 300, z: 1 }, drag = null;
+const applyView = () => world.setAttribute('transform', `translate(${view.tx},${view.ty}) scale(${view.z})`);
+function toWorld(ev) { const r = cv.getBoundingClientRect(); return { x: (ev.clientX - r.left - view.tx) / view.z / S, y: -(ev.clientY - r.top - view.ty) / view.z / S }; }
+cv.addEventListener('mousedown', ev => {
+  if (ev.button !== 0) return;
+  cv.focus(); const w = toWorld(ev);
+  const we = ev.target.closest('[data-wend]');
+  if (we) {
+    const [k, which] = we.dataset.wend.split(':').map(Number), r = routes.wires[k];
+    const other = which === 0 ? r.pts[r.pts.length - 1] : r.pts[0];
+    drag = { mode: 'wend', which, line: r.w.line, branch: r.w.branch || 0, x0: other[0] * S, y0: -other[1] * S,
+             fromRange: !!r.w.fromRange, j: routes.wires.filter(q => q.w.line === r.w.line).indexOf(r) };
+    ev.preventDefault(); return;
+  }
+  const sg = ev.target.closest('[data-seg]');
+  if (sg) {
+    const [k, i] = sg.dataset.seg.split(':').map(Number), r = routes.wires[k], P = r.w.ends[0];
+    selLine = r.w.line;
+    if (r.trunk && i === r.trunk.a) {
+      // The auto-routed middle segment: keep it as an x=/y= option.
+      // Branches leaving the same driver share one trunk, so they move together.
+      const grp = r.trunk.axis === 'x' && P.key ? routes.wires.filter(q => q.trunk && q.trunk.axis === 'x' && q.w.ends.length === 2 && q.w.ends[0].key === P.key && !q.w.opts.route) : [r];
+      drag = { mode: 'trunk', axis: r.trunk.axis, spine: r.trunk.spine, P, lines: grp.map(q => q.w.line), loads: grp.map(q => q.w.ends[1]).filter(Q => Math.abs(Q.y - P.y) > 1e-6), val: null, moved: false };
+    } else {
+      // Any other segment: the wire becomes an explicit path through waypoints.
+      // A wire generated from a range (R[*]) first gets expanded to one line per element.
+      const horiz = Math.abs(r.pts[i][1] - r.pts[i + 1][1]) < 1e-6, same = routes.wires.filter(q => q.w.line === r.w.line);
+      drag = { mode: 'reshape', i, axis: horiz ? 'y' : 'x', pts: r.pts.map(p => [p[0], p[1]]), line: r.w.line, branch: r.w.branch || 0,
+               shared: same.length > 1, fromRange: !!r.w.fromRange, j: same.indexOf(r), val: null, moved: false };
+    }
+    renderSVG(); renderHL(); ev.preventDefault(); return;
+  }
+  if (ev.target.closest('[data-resize]')) {
+    // Top-left corner stays put; the bottom-right corner follows the mouse.
+    const it = itemAt(selLine), b = shapeOf(it);
+    drag = { mode: 'resize', line: it.line, left: it.x - b.W / 2, top: it.y + b.H / 2, min: minBlock(it), moved: false };
+    ev.preventDefault(); return;
+  }
+  const port = ev.target.closest('[data-port]');
+  if (port) { drag = { mode: 'wire', from: port.dataset.port, x0: +port.getAttribute('cx'), y0: +port.getAttribute('cy') }; ev.preventDefault(); return; }
+  const g = ev.target.closest('[data-line]');
+  if (g) {
+    const it = itemAt(+g.dataset.line); selLine = it.line; renderSVG(); renderHL();
+    if (it.kind === 'part' || it.kind === 'text' || it.kind === 'dot') drag = { mode: 'move', it, ox: w.x - it.x, oy: w.y - it.y, line: it.line, moved: false };
+    else if (it.kind === 'region') drag = { mode: 'region', it, ox: w.x - it.x1, oy: w.y - it.y1, line: it.line, moved: false };
+    ev.preventDefault(); return;
+  }
+  selLine = -1; renderSVG(); renderHL();
+  drag = { mode: 'pan', sx: ev.clientX - view.tx, sy: ev.clientY - view.ty }; cv.classList.add('panning');
+});
+window.addEventListener('mousemove', ev => {
+  if (ev.target.closest && ev.target.closest('#cv')) { const w = toWorld(ev); $('#status').textContent = `(${fmt(snap(w.x))}, ${fmt(snap(w.y))})  zoom ${Math.round(view.z * 100)}%`; }
+  if (!drag) return;
+  if (drag.mode === 'pan') { view.tx = ev.clientX - drag.sx; view.ty = ev.clientY - drag.sy; applyView(); return; }
+  const w = toWorld(ev);
+  if (drag.mode === 'move' || drag.mode === 'region') {
+    const nx = snap(w.x - drag.ox), ny = snap(w.y - drag.oy), it = itemAt(drag.line);
+    if (!it) return;
+    if (drag.mode === 'move' && (nx !== it.x || ny !== it.y)) { drag.moved = true; patchLine(drag.line, l => replaceCoords(l, [[nx, ny]])); }
+    if (drag.mode === 'region' && (nx !== it.x1 || ny !== it.y1)) { drag.moved = true; patchLine(drag.line, l => replaceCoords(l, [[nx, ny], [nx + it.x2 - it.x1, ny + it.y2 - it.y1]])); }
+    return;
+  }
+  if (drag.mode === 'resize') {
+    // Sizes snap to 0.5 so the centre, and therefore every port, stays on the 0.25 grid.
+    const q = v => Math.round(v * 2) / 2;
+    const W = Math.max(drag.min.w, q(w.x - drag.left)), H = Math.max(drag.min.h, q(drag.top - w.y));
+    const it = itemAt(drag.line), b = shapeOf(it);
+    if (W !== b.W || H !== b.H) {
+      drag.moved = true;
+      patchLine(drag.line, l => replaceSize(replaceCoords(l, [[drag.left + W / 2, drag.top - H / 2]]), W, H));
+    }
+    $('#status').textContent = `size ${fmt(W)}x${fmt(H)}`;
+    return;
+  }
+  if (drag.mode === 'reshape') {
+    const v = snap(drag.axis === 'x' ? w.x : w.y);
+    if (v === drag.val) return;
+    drag.val = v; drag.moved = true;
+    if (drag.fromRange && !drag.split) { explodeLine(drag.line); drag.line += drag.j; drag.split = true; selLine = drag.line; }
+    if (drag.shared && !drag.split) {
+      // A fanout branch can't carry its own waypoints on a shared line: give it a line of its own.
+      const ls = getLines(); let src, dst, opts;
+      ls[drag.line] = editWire(ls[drag.line], W => {
+        src = W.chain[0];
+        if (drag.branch === 0) { dst = W.chain[W.chain.length - 1]; W.chain[W.chain.length - 1] = W.dests.shift(); }
+        else dst = W.dests.splice(drag.branch - 1, 1)[0];
+        opts = W.opts.filter(o => !/^(x|y|route|label)\s*=/.test(o));
+      });
+      ls.splice(drag.line + 1, 0, `wire ${src} -> ${dst}` + (opts.length ? ` [${opts.join(', ')}]` : ''));
+      drag.line++; drag.split = true; selLine = drag.line;
+      setSrc(ls.join('\n'), { commit: false });
+    }
+    const A = reshapePath(drag.pts, drag.i, v);
+    patchLines([drag.line], l => editWire(l, W => {
+      W.chain = [W.chain[0], ...A.slice(1, -1).map(p => P2(p[0], p[1])), W.chain[W.chain.length - 1]];
+      W.opts = W.opts.filter(o => !/^(x|y|route)\s*=/.test(o));
+    }));
+    $('#status').textContent = `${drag.axis}=${fmt(v)}`;
+    return;
+  }
+  if (drag.mode === 'trunk') {
+    const v = snap(drag.axis === 'x' ? w.x : w.y);
+    if (v === drag.val) return;
+    if (drag.axis === 'x' && !drag.spine) {
+      // The trunk has to stay between the driver and every load it bends to.
+      const P = drag.P, s = P.dir === 'r' ? 1 : -1;
+      if (!((v - P.x) * s > 0.05 && drag.loads.every(Q => (Q.x - v) * s > 0.05))) return;
+    }
+    drag.val = v; drag.moved = true;
+    patchLines(drag.lines, l => editWire(l, W => setWireOpt(W, drag.axis, v)));
+    $('#status').textContent = `${drag.axis}=${fmt(v)}`;
+    return;
+  }
+  if (drag.mode === 'wire' || drag.mode === 'wend') {
+    const r = cv.getBoundingClientRect(), x = (ev.clientX - r.left - view.tx) / view.z, y = (ev.clientY - r.top - view.ty) / view.z;
+    $('#draft').setAttribute('points', `${drag.x0},${drag.y0} ${x},${y}`);
+    document.querySelectorAll('.port.hot').forEach(p => p.classList.remove('hot'));
+    const t = ev.target.closest && ev.target.closest('[data-port]'); if (t) t.classList.add('hot');
+  }
+});
+window.addEventListener('mouseup', ev => {
+  if (!drag) return;
+  const d = drag; drag = null; cv.classList.remove('panning');
+  const t = ev.target.closest && ev.target.closest('[data-port]');
+  if (d.mode === 'wire') {
+    if (t && t.dataset.port !== d.from) connect(d.from, t.dataset.port);
+    rebuild();
+  } else if (d.mode === 'wend') {
+    if (t) {
+      const ref = shortRef(t.dataset.port);
+      if (d.fromRange) { explodeLine(d.line); d.line += d.j; d.branch = 0; }
+      patchLines([d.line], l => editWire(l, W => {
+        if (d.which === 0) W.chain[0] = ref;
+        else if (d.branch === 0) W.chain[W.chain.length - 1] = ref;
+        else W.dests[d.branch - 1] = ref;
+      }));
+      selLine = d.line; commitNow();
+    }
+    rebuild();
+  } else if ((d.mode === 'move' || d.mode === 'region' || d.mode === 'resize' || d.mode === 'trunk' || d.mode === 'reshape') && d.moved) commitNow();
+});
+cv.addEventListener('dblclick', ev => {
+  const g = ev.target.closest('[data-line]'); if (!g) return;
+  const it = itemAt(+g.dataset.line); if (!it) return;
+  if (it.kind === 'part') { const s = prompt(`Label for ${it.id}`, labelOf(it)); if (s != null) { patchLine(it.line, l => replaceLabel(l, s, 2)); commitNow(); } }
+  else if (it.kind === 'text' || it.kind === 'region' || it.kind === 'wire') { const s = prompt('Text', it.s ?? it.label ?? ''); if (s != null) { patchLine(it.line, l => replaceLabel(l, s, it.kind === 'wire' ? 99 : 1)); commitNow(); } }
+});
+cv.addEventListener('wheel', ev => {
+  ev.preventDefault(); const r = cv.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
+  const z = Math.min(6, Math.max(0.2, view.z * Math.exp(-ev.deltaY * 0.0015)));
+  view.tx = mx - (mx - view.tx) * z / view.z; view.ty = my - (my - view.ty) * z / view.z; view.z = z; applyView();
+}, { passive: false });
+function fit() {
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  const add = (x, y) => { x1 = Math.min(x1, x); y1 = Math.min(y1, y); x2 = Math.max(x2, x); y2 = Math.max(y2, y); };
+  for (const it of model.items) {
+    if (it.kind === 'part') { const b = shapeOf(it).box; add(it.x + b[0] - 0.8, it.y + b[1] - 0.3); add(it.x + b[2] + 0.8, it.y + b[3] + 0.4); }
+    else if (it.kind === 'region') { add(it.x1, it.y1); add(it.x2, it.y2); }
+    else if (it.kind === 'text' || it.kind === 'dot') { add(it.x - 1, it.y); add(it.x + 1, it.y); }
+  }
+  for (const r of routes.wires) r.pts.forEach(p => add(...p));
+  if (!isFinite(x1)) { x1 = -2; y1 = -2; x2 = 6; y2 = 4; }
+  const W = cv.clientWidth, Hh = cv.clientHeight, pad = 40;
+  view.z = Math.min(3, Math.max(0.2, Math.min((W - 2 * pad) / ((x2 - x1) * S), (Hh - 2 * pad) / ((y2 - y1) * S))));
+  view.tx = W / 2 - (x1 + x2) / 2 * S * view.z; view.ty = Hh / 2 + (y1 + y2) / 2 * S * view.z; applyView();
+}
+window.addEventListener('keydown', ev => {
+  const inEd = document.activeElement === ed;
+  const mod = ev.ctrlKey || ev.metaKey;
+  if (mod && ev.key.toLowerCase() === 'z' && !ev.shiftKey) { ev.preventDefault(); commitNow(); undo(); return; }
+  if (mod && (ev.key.toLowerCase() === 'y' || (ev.key.toLowerCase() === 'z' && ev.shiftKey))) { ev.preventDefault(); redo(); return; }
+  if (mod && ev.key.toLowerCase() === 's') { ev.preventDefault(); $('#bSave').click(); return; }
+  if (inEd || document.activeElement === $('#out') || !$('#help').hidden) { if (ev.key === 'Escape') $('#help').hidden = true; return; }
+  if ((ev.key === 'Delete' || ev.key === 'Backspace') && selLine >= 0) { ev.preventDefault(); deleteSel(); }
+  else if (ev.key === 'f' || ev.key === 'F') fit();
+  else if ((ev.key === 'r' || ev.key === 'R' || ev.key === 'm' || ev.key === 'M') && selLine >= 0) {
+    // R: rotate 90° CCW (Shift+R: clockwise). M: mirror left-right.
+    const it = itemAt(selLine); if (!it || it.kind !== 'part') return;
+    ev.preventDefault();
+    if (ev.key.toLowerCase() === 'r') {
+      const r = (((it.rot || 0) + (ev.shiftKey ? 270 : 90)) % 360);
+      patchLine(it.line, l => setPartOpts(l, os => [...os.filter(s => !/^rot\s*=/.test(s)), ...(r ? [`rot=${r}`] : [])]));
+    } else patchLine(it.line, l => setPartOpts(l, os => os.some(s => /^(mirror|flip)$/.test(s)) ? os.filter(s => !/^(mirror|flip)$/.test(s)) : [...os, 'mirror']));
+    commitNow();
+  }
+  else if (ev.key.startsWith('Arrow') && selLine >= 0) {
+    const it = itemAt(selLine); if (!it || it.kind === 'wire') return; ev.preventDefault();
+    const dx = ev.key === 'ArrowLeft' ? -GRID : ev.key === 'ArrowRight' ? GRID : 0, dy = ev.key === 'ArrowUp' ? GRID : ev.key === 'ArrowDown' ? -GRID : 0;
+    if (it.kind === 'region') patchLine(it.line, l => replaceCoords(l, [[it.x1 + dx, it.y1 + dy], [it.x2 + dx, it.y2 + dy]]));
+    else patchLine(it.line, l => replaceCoords(l, [[it.x + dx, it.y + dy]]));
+    clearTimeout(commitT); commitT = setTimeout(commitNow, 500);
+  } else if (ev.key === 'Escape') { selLine = -1; renderSVG(); renderHL(); }
+});
+
+/* =====================================================================
+   Palette
+   ===================================================================== */
+const PAL = [
+  ['Sequential', ['dff', 'dffr', 'latch', 'icg', 'sync', 'fifo']],
+  ['Logic', ['and2', 'or2', 'xor2', 'nand2', 'nor2', 'xnor2', 'and3', 'or3', 'inv', 'buf', 'mux2', 'mux4']],
+  ['Datapath', ['regfile', 'adder', 'alu', 'cmp', 'counter', 'decoder', 'tribuf']],
+  ['Blocks', ['block', 'div']],
+  ['Analog (minimal)', ['pll', 'ldo', 'vdd', 'gnd']],
+  ['Arrays', ['regarr', 'muxarr', 'regstack', 'muxstack']],
+  ['Chip I/O', ['in', 'out']],
+  ['Annotate', ['text', 'region', 'dot']],
+];
+function iconSVG(type) {
+  let prims, box;
+  if (/^(reg|mux)arr$/.test(type)) {
+    // Array: a column of separate copies.
+    const sh = SH[type === 'regarr' ? 'dff' : 'mux2'], ps = sh.prims.filter(p => !p.label && !p.text), h = sh.box[3] - sh.box[1] + 0.4;
+    prims = [0, 1, 2].flatMap(k => ps.map(p => movePrim(p, 0, -k * h)));
+    box = [sh.box[0] - 0.8, sh.box[1] - 2 * h, sh.box[2] + 0.8, sh.box[3]];
+  } else if (/^(reg|mux)stack$/.test(type)) {
+    // Stack: one symbol with shadows behind.
+    const sh = SH[type === 'regstack' ? 'dff' : 'mux2'], ps = sh.prims.filter(p => !p.label), D = 0.2;
+    const outline = ps.find(p => p.path && p.path.some(g => g[0] === 'Z'));
+    prims = [movePrim(outline, 2 * D, 2 * D), movePrim(outline, D, D), ...ps];
+    box = [sh.box[0], sh.box[1], sh.box[2] + 2 * D, sh.box[3] + 2 * D];
+  } else if (type === 'block') { const b = blockShape({ type: 'block', id: 'B', label: '', in: [{ n: 'a' }, { n: 'b' }], out: [{ n: 'y' }] }); prims = b.prims.filter(p => !p.text); box = b.box; }
+  else if (type === 'text') return `<svg viewBox="-30 -14 60 28"><text x="0" y="5" text-anchor="middle" font-size="14" font-family="Georgia,serif">Abc</text></svg>`;
+  else if (type === 'region') return `<svg viewBox="-30 -16 60 32"><rect x="-24" y="-12" width="48" height="24" rx="3" fill="none" stroke="#666" stroke-dasharray="4 2"/></svg>`;
+  else if (type === 'dot') return `<svg viewBox="-20 -10 40 20"><line x1="-14" y1="0" x2="14" y2="0" stroke="#222"/><line x1="0" y1="0" x2="0" y2="9" stroke="#222"/><circle r="2.6"/></svg>`;
+  else { prims = SH[type].prims.filter(p => !p.label); box = SH[type].box; }
+  const pad = 6, x = box[0] * S - pad, y = -box[3] * S - pad, w = (box[2] - box[0]) * S + 2 * pad, h = (box[3] - box[1]) * S + 2 * pad;
+  return `<svg viewBox="${x} ${y} ${w} ${h}">${primsSVG(prims, '')}</svg>`;
+}
+const pal = $('#palette');
+const buildPalette = () => pal.innerHTML = PAL.map(([g, ts]) => `<h3>${g}</h3><div class="grid">${ts.map(t => `<div class="tile" draggable="true" data-type="${t}" title="Click to add, or drag onto the canvas">${iconSVG(t)}<div>${{ regarr: "reg array", muxarr: "mux array", regstack: "reg stack", muxstack: "mux stack" }[t] || t}</div></div>`).join('')}</div>`).join('');
+pal.addEventListener('click', ev => {
+  const t = ev.target.closest('.tile'); if (!t) return;
+  const r = cv.getBoundingClientRect();
+  addThing(t.dataset.type, (r.width / 2 - view.tx) / view.z / S, -(r.height / 2 - view.ty) / view.z / S);
+});
+pal.addEventListener('dragstart', ev => { const t = ev.target.closest('.tile'); if (t) ev.dataTransfer.setData('text/x-dtz', t.dataset.type); });
+cv.addEventListener('dragover', ev => ev.preventDefault());
+cv.addEventListener('drop', ev => { ev.preventDefault(); const t = ev.dataTransfer.getData('text/x-dtz'); if (t) { const w = toWorld(ev); addThing(t, w.x, w.y); } });
+
+/* ---------- help: port table ---------- */
+$('#portTable').innerHTML = Object.entries(SH).map(([k, v]) => `<tr><td><code>${k}</code></td><td>${Object.keys(v.ports).join(', ')}</td></tr>`).join('') + '<tr><td><code>block</code></td><td>whatever you list in in:/out:/top:/bot:</td></tr>';
+$('#bHelp').onclick = () => $('#help').hidden = false;
+$('#help').addEventListener('click', ev => { if (ev.target.id === 'help') $('#help').hidden = true; });
+
+/* ---------- file buttons ---------- */
+$('#bNew').onclick = () => { if (!src.trim() || confirm('Clear the diagram? (Ctrl+Z brings it back)')) { selLine = -1; setSrc(''); } };
+$('#bSave').onclick = () => download('diagram.dtz', src);
+$('#bOpen').onclick = () => $('#fileIn').click();
+$('#fileIn').onchange = async ev => { const f = ev.target.files[0]; if (!f) return; selLine = -1; setSrc((await f.text()).replace(/\r\n/g, '\n'), { keepCaret: false }); fit(); ev.target.value = ''; };
+$('#bFit').onclick = fit;
+// SVG of the drawing in the export theme (independent of the editor's own theme).
+function exportSVGString(theme = $('#expTheme').value) {
+  const bb = $('#content').getBBox(), pad = 10, keep = selLine;
+  selLine = -1; PAINT = THEMES[theme];
+  const { o } = contentSVG();
+  PAINT = THEMES[uiTheme]; selLine = keep;
+  const g = document.createElementNS(SVGNS, 'g'); g.innerHTML = o;
+  g.querySelectorAll('[stroke="transparent"],[fill="transparent"],.seg').forEach(n => n.remove());
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bb.x - pad} ${bb.y - pad} ${bb.width + 2 * pad} ${bb.height + 2 * pad}" width="${bb.width + 2 * pad}" height="${bb.height + 2 * pad}"><defs>${$('#arr').outerHTML}</defs><rect x="${bb.x - pad}" y="${bb.y - pad}" width="${bb.width + 2 * pad}" height="${bb.height + 2 * pad}" fill="${THEMES[theme].bg}"/>${g.innerHTML}</svg>`;
+}
+$('#bSvg').onclick = () => download(`diagram-${$('#expTheme').value}.svg`, exportSVGString(), 'image/svg+xml');
+$('#expTheme').onchange = () => { try { localStorage.setItem('digitikz.export', $('#expTheme').value); } catch (e) {} renderOut(); };
+try { const e = localStorage.getItem('digitikz.export'); if (e) $('#expTheme').value = e; } catch (e) {}
+function applyTheme() {
+  document.body.classList.toggle('dark', uiTheme === 'dark');
+  $('#bTheme').textContent = uiTheme === 'dark' ? 'Light mode' : 'Dark mode';
+  PAINT = THEMES[uiTheme]; buildPalette(); renderSVG();
+}
+$('#bTheme').onclick = () => { uiTheme = uiTheme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('digitikz.theme', uiTheme); } catch (e) {} applyTheme(); };
+
+/* ---------- colour panel for the selected part or wire ---------- */
+let propsFor = null;
+function renderProps() {
+  const box = $('#props'), it = itemAt(selLine);
+  const kind = it && (it.kind === 'part' ? 'part' : it.kind === 'wire' ? 'wire' : null);
+  if (!kind) { box.hidden = true; propsFor = null; return; }
+  const key = `${kind}:${selLine}`;
+  const op = kind === 'part' ? it.opacity : it.opts.opacity;
+  if (propsFor !== key) {
+    propsFor = key;
+    const row = (lab, id, val) => `<div class="r"><label>${lab}</label><input type="color" id="${id}" value="${val}"><span class="n" id="${id}T"></span></div>`;
+    box.innerHTML = `<div class="t">${kind === 'part' ? `${escH(it.id)} (${it.type})` : 'Wire'}</div>` +
+      (kind === 'part' ? row('Edge', 'pEdge', it.edge || THEMES.light.fg) + row('Fill', 'pFill', it.fill || '#ffffff')
+                       : row('Colour', 'pCol', it.opts.color || THEMES.light.fg)) +
+      `<div class="r"><label>Opacity</label><input type="range" id="pOp" min="0" max="100" step="5" value="${op != null ? op : 100}"><span class="v" id="pOpV"></span></div>` +
+      `<div class="r"><span class="n">${kind === 'part' ? 'opacity applies to the fill (glass look)' : 'opacity applies to the line'}</span></div>` +
+      `<div class="r"><button id="pReset">Reset colours</button></div>`;
+    const set = (k, v) => {
+      if (kind === 'part') patchLine(it.line, l => setPartOpts(l, os => [...os.filter(s => !new RegExp(`^${k}\\s*=`).test(s)), ...(v != null ? [`${k}=${v}`] : [])]));
+      else patchLine(it.line, l => editWire(l, W => { const re = k === 'color' ? /^(color|colour)\s*=/ : new RegExp(`^${k}\\s*=`); W.opts = W.opts.filter(s => !re.test(s)); if (v != null) W.opts.push(`${k}=${v}`); }));
+    };
+    const on = (id, k, fmtv) => { const el = $('#' + id); if (!el) return; el.oninput = () => set(k, fmtv(el.value)); el.onchange = () => commitNow(); };
+    on('pEdge', 'edge', v => v); on('pFill', 'fill', v => v); on('pCol', 'color', v => v);
+    on('pOp', 'opacity', v => +v >= 100 ? null : v);
+    $('#pReset').onclick = () => {
+      if (kind === 'part') patchLine(it.line, l => setPartOpts(l, os => os.filter(s => !/^(edge|fill|opacity)\s*=/.test(s))));
+      else patchLine(it.line, l => editWire(l, W => { W.opts = W.opts.filter(s => !/^(color|colour|opacity)\s*=/.test(s)); }));
+      commitNow(); propsFor = null; renderSVG();
+    };
+  }
+  // Refresh the small read-outs (never the control being dragged).
+  const cur = itemAt(selLine);
+  if ($('#pOpV')) $('#pOpV').textContent = (kind === 'part' ? cur.opacity : cur.opts.opacity) ?? 100;
+  if ($('#pEdgeT')) $('#pEdgeT').textContent = cur.edge ? cur.edge : 'default';
+  if ($('#pFillT')) $('#pFillT').textContent = cur.fill ? cur.fill : 'default';
+  if ($('#pColT')) $('#pColT').textContent = cur.opts && cur.opts.color ? cur.opts.color : 'default';
+  box.hidden = false;
+}
+
+/* =====================================================================
+   Start-up
+   ===================================================================== */
+/* =====================================================================
+   Stress test: big custom blocks with many I/Os. Run from the help page
+   ("Run stress test") or open the page with #stress. Each case is parsed,
+   routed, checked and exported exactly as the editor does it.
+   ===================================================================== */
+const STRESS_CASES = (() => {
+  const C = [], blk = (id, x, y, lbl, spec) => `block ${id} at (${x},${y}) "${lbl}" ${spec}`;
+  for (const n of [1, 2, 3, 8, 16, 33, 64, 128])
+    C.push({ name: `square block, ${n} in / ${n} out`, src: blk('B', 0, 0, 'core', `in:i[0:${n - 1}] out:o[0:${n - 1}]`) });
+  C.push({ name: 'lopsided: 100 in / 3 out', src: blk('B', 0, 0, 'lopsided', 'in:i[0:99] out:o[0:2]') });
+  C.push({ name: 'outputs only: 50', src: blk('B', 0, 0, 'gen', 'out:o[0:49]') });
+  C.push({ name: 'four sides: 24 / 24 / 20 top / 20 bottom', src: blk('B', 0, 0, 'soc', 'in:a[0:23] out:y[0:23] top:t[0:19] bot:b[0:19]') });
+  C.push({ name: 'long port names, 40 per side', src: blk('B', 0, 0, 'phy_wrapper', 'in:rx_data_lane[0:39] out:tx_data_lane[0:39]') });
+  C.push({ name: 'long names on top and bottom (16 each)', src: blk('B', 0, 0, 'csr', 'in:a[0:3] out:y[0:3] top:cfg_reg_addr[0:15] bot:irq_status_bit[0:15]') });
+  C.push({ name: 'clock ranges + descending order', src: blk('B', 0, 0, 'regs', 'in:>clk[0:7],d[7:0] out:q[7:0]'), check: (m) => {
+    const p = shapeOf(m.ids.get('B')).ports; return p.d7.y > p.d0.y ? [] : ['d[7:0] should put d7 above d0']; } });
+  C.push({ name: 'aligned 64-bit bus, element by element', src: [blk('A', 0, 0, 'src', 'out:o[0:63]'), blk('B', 12, 0, 'dst', 'in:i[0:63]'), 'wire A.o[0:63] -> B.i[0:63]'].join('\n'),
+    check: (m, r) => r.wires.length !== 64 ? [`expected 64 wires, got ${r.wires.length}`] : r.wires.filter(w => w.pts.length !== 2).length ? ['aligned bus wires should all be straight'] : [] });
+  C.push({ name: 'offset 64-bit bus going down', src: [blk('A', 0, 0, 'src', 'out:o[0:63]'), blk('B', 12, -6, 'dst', 'in:i[0:63]'), 'wire A.o[*] -> B.i[*]'].join('\n') });
+  C.push({ name: 'offset 32-bit bus going up', src: [blk('A', 0, 0, 'src', 'out:o[0:31]'), blk('B', 10, 5, 'dst', 'in:i[0:31]'), 'wire A.o[0:31] -> B.i[0:31]'].join('\n') });
+  C.push({ name: 'one driver fanned out to 64 inputs', src: [blk('A', 0, 0, 'drv', 'out:en'), blk('B', 8, 0, 'dst', 'in:i[0:63]'), 'wire A.en -> B.i[*]'].join('\n'),
+    check: (m, r) => r.autoDots.length >= 62 ? [] : [`expected ≥62 junction dots, got ${r.autoDots.length}`] });
+  C.push({ name: 'chain of 4 blocks × 128 ports (384 wires)', heavy: true, src: [
+      blk('A', 0, 0, 'a', 'out:o[0:127]'), blk('B', 12, 0, 'b', 'in:i[0:127] out:o[0:127]'), blk('C', 24, 0, 'c', 'in:i[0:127] out:o[0:127]'), blk('D', 36, 0, 'd', 'in:i[0:127]'),
+      'wire A.o[*] -> B.i[*]', 'wire B.o[*] -> C.i[*]', 'wire C.o[*] -> D.i[*]'].join('\n') });
+  C.push({ name: 'array of 8 blocks with 16 ports each', src: 'array block U x8 at (0,0) "slice{i}" in:i[0:15] out:o[0:15]' });
+  // Cases that must be rejected or flagged, not silently drawn wrong
+  C.push({ name: 'error: duplicate port name', src: blk('B', 0, 0, 'x', 'in:a,b,a out:y'), expectError: /listed twice/ });
+  C.push({ name: 'error: bus widths differ', src: [blk('A', 0, 0, 'a', 'out:o[0:3]'), blk('B', 8, 0, 'b', 'in:i[0:2]'), 'wire A.o[0:3] -> B.i[0:2]'].join('\n'), expectError: /range sizes differ/ });
+  C.push({ name: 'error: range past the last port', src: [blk('A', 0, 0, 'a', 'out:o[0:63]'), blk('B', 8, 0, 'b', 'in:i[0:70]'), 'wire A.o[0:70] -> B.i[0:70]'].join('\n'), expectError: /no port "o64"/ });
+  C.push({ name: 'warn: explicit size too small for 32 ports', src: blk('B', 0, 0, 'x', 'in:i[0:31] out:o[0:31] size 2x2'), expectWarn: /too small/ });
+  return C;
+})();
+function checkBlockGeometry(it) {
+  const f = [], sh = shapeOf(it), [x1, y1, x2, y2] = sh.box, E = 1e-6, onGrid = v => Math.abs(v / 0.25 - Math.round(v / 0.25)) < 1e-6;
+  const listed = ['in', 'out', 'top', 'bot'].reduce((s, k) => s + (it[k] || []).length, 0), ports = Object.entries(sh.ports);
+  if (ports.length !== listed) f.push(`${it.id}: ${listed} ports listed but ${ports.length} drawn`);
+  const sides = { l: [], r: [], t: [], b: [] }, seen = new Set();
+  for (const [n, p] of ports) {
+    sides[p.dir].push(p);
+    const onEdge = p.dir === 'l' ? Math.abs(p.x - x1) < E : p.dir === 'r' ? Math.abs(p.x - x2) < E : p.dir === 't' ? Math.abs(p.y - y2) < E : Math.abs(p.y - y1) < E;
+    if (!onEdge) f.push(`${it.id}.${n} is not on the block edge`);
+    if (!onGrid(it.x + p.x) || !onGrid(it.y + p.y)) f.push(`${it.id}.${n} is off the 0.25 grid`);
+    const k = `${fmt(p.x)},${fmt(p.y)}`; if (seen.has(k)) f.push(`${it.id}.${n} sits on another port`); seen.add(k);
+  }
+  for (const [d, ps] of Object.entries(sides)) {
+    const v = ps.map(p => d === 'l' || d === 'r' ? p.y : p.x).sort((a, b) => a - b);
+    for (let i = 1; i < v.length; i++) if (Math.abs(v[i] - v[i - 1] - 0.5) > E) { f.push(`${it.id}: ${d}-side ports are ${fmt(v[i] - v[i - 1])} apart, not 0.5`); break; }
+  }
+  if (!it.w) {
+    // Every text (port names and the label) gets a box from its estimated TeX size;
+    // no two boxes may overlap and none may stick out of the block.
+    const boxes = [];
+    for (const p of sh.prims) {
+      if (!p || !(p.text || p.label)) continue;
+      const s = p.label ? labelOf(it) : p.text; if (!s) continue;
+      let w = textW(s, p.sz), h = p.sz === 'n' ? 0.3 : 0.24, a = p.a;
+      if (p.rot) { [w, h] = [h, w]; a = { e: 'n', w: 's' }[a] || 'c'; }   // rotated 90: end of text points up
+      boxes.push({ s, b: boxAt(p.at[0], p.at[1], a, w, h) });
+    }
+    for (const { s, b } of boxes) if (b[0] < x1 - E || b[2] > x2 + E || b[1] < y1 - E || b[3] > y2 + E) f.push(`${it.id}: "${s}" sticks out of the block`);
+    outer: for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+      const A = boxes[i].b, B = boxes[j].b;
+      if (A[0] < B[2] - 0.01 && A[2] > B[0] + 0.01 && A[1] < B[3] - 0.01 && A[3] > B[1] + 0.01) { f.push(`${it.id}: "${boxes[i].s}" and "${boxes[j].s}" overlap`); if (f.length > 8) break outer; }
+    }
+  }
+  return f;
+}
+function runStress() {
+  const keep = src, rows = [], t0all = performance.now();
+  let pass = 0;
+  for (const c of STRESS_CASES) {
+    const t0 = performance.now();
+    let fails = [], info = '';
+    try {
+      src = c.src; model = parse(src); routes = computeRoutes(model); model.warns = lint(model, routes);
+      const tikz = tikzPicture(model, routes);
+      const ms = performance.now() - t0;
+      if (c.expectError) {
+        if (!model.errors.some(e => c.expectError.test(e.msg))) fails.push(`expected an error matching ${c.expectError}, got: ${model.errors.map(e => e.msg).join('; ') || 'none'}`);
+      } else {
+        if (model.errors.length) fails.push(...model.errors.map(e => `error: ${e.msg}`));
+        const warns = model.warns.filter(w => !(c.expectWarn && c.expectWarn.test(w.msg)));
+        if (c.expectWarn && !model.warns.some(w => c.expectWarn.test(w.msg))) fails.push(`expected a warning matching ${c.expectWarn}`);
+        if (warns.length) fails.push(...warns.slice(0, 6).map(w => `layout: ${w.msg}`), ...(warns.length > 6 ? [`…and ${warns.length - 6} more layout warnings`] : []));
+        for (const it of model.items) if (it.kind === 'part' && it.type === 'block' && !c.expectWarn) fails.push(...checkBlockGeometry(it));
+        // TikZ: one \coordinate per port in each block's scope, scopes balanced
+        for (const it of model.items) if (it.kind === 'part' && it.type === 'block') {
+          const at = tikz.indexOf(`name prefix=${it.id}-]`), end = tikz.indexOf('\\end{scope}', at);
+          const n = (tikz.slice(at, end).match(/\\coordinate \(/g) || []).length, want = Object.keys(shapeOf(it).ports).length;
+          if (n !== want) fails.push(`TikZ for ${it.id} has ${n} coordinates, expected ${want}`);
+        }
+        if ((tikz.match(/\\begin\{scope\}/g) || []).length !== (tikz.match(/\\end\{scope\}/g) || []).length) fails.push('TikZ scopes unbalanced');
+        if (c.check) fails.push(...c.check(model, routes));
+        const budget = c.heavy ? 1500 : 300;
+        if (ms > budget) fails.push(`too slow: ${Math.round(ms)} ms (budget ${budget} ms)`);
+      }
+      const parts = model.items.filter(i => i.kind === 'part'), np = parts.reduce((s, it) => s + Object.keys(shapeOf(it).ports).length, 0);
+      const b = parts.find(p => p.type === 'block'), sh = b && shapeOf(b);
+      info = `${np} ports · ${routes.wires.length} wires · ${Math.round(ms)} ms` + (sh ? ` · ${b.id} is ${fmt(sh.box[2] - sh.box[0])}×${fmt(sh.box[3] - sh.box[1])}` : '');
+    } catch (e) { fails.push(`crashed: ${e.message}`); }
+    if (!fails.length) pass++;
+    rows.push({ c, fails, info });
+  }
+  src = keep; ed.value = src; rebuild();
+  const total = Math.round(performance.now() - t0all);
+  $('#stressSum').innerHTML = `<b class="${pass === rows.length ? 'pass' : 'fail'}">${pass} / ${rows.length} passed</b> in ${total} ms. Click a case name to load it into the editor.`;
+  $('#stressTab').innerHTML = '<tr><th>Case</th><th>Result</th><th>Details</th></tr>' + rows.map((r, i) =>
+    `<tr><td><a href="#" data-case="${i}">${escH(r.c.name)}</a></td><td class="${r.fails.length ? 'fail' : 'pass'}">${r.fails.length ? 'FAIL' : 'pass'}</td><td>${escH(r.info)}${r.fails.length ? `<div class="det">${escH(r.fails.join('\n'))}</div>` : ''}</td></tr>`).join('');
+  $('#stress').hidden = false;
+  window.stressResult = { pass, total: rows.length, ms: total, rows: rows.map(r => ({ name: r.c.name, fails: r.fails, info: r.info })) };
+  return window.stressResult;
+}
+document.getElementById('stressTab').addEventListener('click', ev => {
+  const a = ev.target.closest('[data-case]'); if (!a) return; ev.preventDefault();
+  $('#stress').hidden = true; selLine = -1; setSrc(STRESS_CASES[+a.dataset.case].src, { keepCaret: false }); fit();
+});
+
+const EXAMPLE = `% DigiTikZ example: gated-clock datapath
+% type NAME at (x,y) "label"  |  wire A.port -> B.port [bus=8] "net"
+
+region "core clock domain" (2,-2.25) (10.25,3)
+
+% chip inputs
+in  din     at (-2,2)    "din[7:0]"
+in  byp     at (-2,1)    "byp[7:0]"
+in  sel     at (-2,0.25)
+in  clk_en  at (-2,-1)
+in  ref_clk at (-2,-2)
+in  op      at (6,3.5)
+
+% clocking
+pll PLL0 at (-0.75,-2)
+icg CG0  at (3,-1.25)
+
+% datapath
+mux2  MX0 at (3,1.5)
+dff   R0  at (5.5,1) "q_reg"
+block ALU at (8.5,1) "ALU" in:a out:y top:op
+
+out dout at (11,1) "dout[7:0]"
+
+% power
+ldo LDO0 at (0.5,-4.25) "LDO0"
+out vcore at (2.5,-4.25) "vdd_core"
+
+wire ref_clk -> PLL0.ref
+wire PLL0.out -> CG0.clk "clk_pll"
+wire clk_en -> CG0.en
+wire din -> MX0.in0 [bus=8]
+wire byp -> MX0.in1 [bus=8]
+wire sel -> MX0.sel
+wire MX0.y -> R0.d [bus=8] "d_nxt"
+wire CG0.gclk -> R0.clk "gclk"
+wire R0.q -> ALU.a [bus=8] "q"
+wire op -> ALU.op
+wire ALU.y -> dout [bus=8] "res"
+wire LDO0.vout -> vcore
+`;
+let saved = null; try { saved = localStorage.getItem('digitikz.src'); } catch (e) {}
+setSrc(saved != null && saved.trim() ? saved : EXAMPLE, { keepCaret: false });
+applyTheme();
+// The stress-test button is for development: shown when the page is opened
+// locally (file, localhost) or with ?dev in the URL, hidden on a public host.
+// #stress still runs the test anywhere.
+const DEV = /^(file|data|blob):$/.test(location.protocol) || /^(localhost|127\.0\.0\.1|\[::1\]|.*\.localhost)$/.test(location.hostname) || /[?&]dev\b/.test(location.search);
+$('#bStress').hidden = !DEV;
+applyView();
+requestAnimationFrame(fit);
+if (location.hash === "#stress") setTimeout(runStress, 50);
+window.addEventListener('resize', () => {});
+</script>
+</body>
+</html>

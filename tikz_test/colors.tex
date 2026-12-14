@@ -1,0 +1,49 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{digitikz}
+% Page 1: Export light. Page 2: Export dark (identical except [dtz dark]).
+\newcommand\body{%
+  % parts
+  \pic (din) at (-1,1.5) {inpin={din[7:0]}};
+  \begin{scope}[shift={(2,1)}, name prefix=MX0-]  % mux2 MX0
+    \draw[dtz part, draw={rgb,255:red,37;green,99;blue,235}, fill={rgb,255:red,147;green,197;blue,253}, fill opacity=0.35] (-0.5,1) -- (0.5,0.6) -- (0.5,-0.6) -- (-0.5,-1) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.4,0.5) {0};
+    \node[dtz txt, anchor=west] at (-0.4,-0.5) {1};
+    \node[dtz lbl, anchor=south] at (0,1.05) {};
+    \coordinate (in0) at (-0.5,0.5);
+    \coordinate (in1) at (-0.5,-0.5);
+    \coordinate (y) at (0.5,0);
+    \coordinate (sel) at (0,-0.8);
+  \end{scope}
+  \begin{scope}[shift={(5,0.5)}, name prefix=R0-]  % dff R0
+    \draw[dtz part, draw={rgb,255:red,124;green,58;blue,237}, fill={rgb,255:red,196;green,181;blue,253}, fill opacity=0.5] (-0.75,-1) -- (0.75,-1) -- (0.75,1) -- (-0.75,1) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.62,0.5) {D};
+    \node[dtz txt, anchor=east] at (0.62,0.5) {Q};
+    \draw[dtz line, draw={rgb,255:red,124;green,58;blue,237}] (-0.75,-0.35) -- (-0.55,-0.5) -- (-0.75,-0.65);
+    \node[dtz lbl, anchor=south] at (0,1.05) {q\_reg};
+    \coordinate (d) at (-0.75,0.5);
+    \coordinate (clk) at (-0.75,-0.5);
+    \coordinate (q) at (0.75,0.5);
+  \end{scope}
+  \begin{scope}[shift={(9,0.5)}, name prefix=ALU-]  % block ALU
+    \draw[dtz part, draw={rgb,255:red,5;green,150;blue,105}, fill={rgb,255:red,110;green,231;blue,183}, fill opacity=0.25] (-1,-0.75) -- (1,-0.75) -- (1,0.75) -- (-1,0.75) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.9,0.25) {a};
+    \node[dtz txt, anchor=west] at (-0.9,-0.25) {b};
+    \node[dtz txt, anchor=east] at (0.9,0) {y};
+    \node[dtz lbl] at (0,0) {ALU};
+    \coordinate (a) at (-1,0.25);
+    \coordinate (b) at (-1,-0.25);
+    \coordinate (y) at (1,0);
+  \end{scope}
+  \pic (clk) at (2.5,-1.5) {inpin={clk}};
+  % wires
+  \draw[dtz bus, draw={rgb,255:red,37;green,99;blue,235}] (din-p) -- (MX0-in0);
+  \draw[dtz wire, draw={rgb,255:red,37;green,99;blue,235}] ($(din-p)+(0.12,-0.12)$) -- ++(0.16,0.24) node[dtz txt, anchor=south] {8};
+  \draw[dtz wire, draw={rgb,255:red,124;green,58;blue,237}, draw opacity=0.7] (MX0-y) -- (R0-d);
+  \node[dtz txt, anchor=south] at (3.375,1.04) {d};
+  \draw[dtz wire, draw={rgb,255:red,5;green,150;blue,105}] (R0-q) -- ++(1.25,0) |- (ALU-a);
+  \draw[dtz wire, draw={rgb,255:red,225;green,29;blue,72}, draw opacity=0.6] (clk-p) -- ++(1,0) |- (R0-clk);
+}
+\begin{document}
+\begin{tikzpicture}\body\end{tikzpicture}
+\begin{tikzpicture}[dtz dark]\body\end{tikzpicture}
+\end{document}

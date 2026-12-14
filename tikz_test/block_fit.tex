@@ -1,0 +1,18 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{digitikz}
+\begin{document}
+\begin{tikzpicture}
+  \begin{scope}[shift={(7.25,-4.25)}, name prefix=B0-]  % block B0
+    \draw[dtz part] (-1.75,-1) -- (1.75,-1) -- (1.75,1) -- (-1.75,1) -- cycle;
+    \node[dtz txt, anchor=west] at (-1.65,0.5) {VDD};
+    \node[dtz txt, anchor=west] at (-1.65,0) {VSS};
+    \node[dtz txt, anchor=west] at (-1.65,-0.5) {EN};
+    \node[dtz txt, anchor=east] at (1.65,0) {VDDD};
+    \node[dtz lbl] at (0,0) {block};
+    \coordinate (VDD) at (-1.75,0.5);
+    \coordinate (VSS) at (-1.75,0);
+    \coordinate (EN) at (-1.75,-0.5);
+    \coordinate (VDDD) at (1.75,0);
+  \end{scope}
+\end{tikzpicture}
+\end{document}

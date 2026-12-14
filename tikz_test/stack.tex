@@ -1,0 +1,49 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{digitikz}
+\begin{document}
+\begin{tikzpicture}
+  % parts
+  \pic (a) at (-1,3.5) {inpin={a[7:0]}};
+  \pic (b) at (-1,2.5) {inpin={b[7:0]}};
+  \pic (sel) at (-1,0.75) {inpin={sel}};
+  \pic (clk) at (3.5,0.25) {inpin={clk}};
+  \begin{scope}[shift={(2,3)}, name prefix=M-]  % stack of 8 mux2
+    \draw[dtz part] (-0.26,1.24) -- (0.74,0.84) -- (0.74,-0.36) -- (-0.26,-0.76) -- cycle;
+    \draw[dtz part] (-0.38,1.12) -- (0.62,0.72) -- (0.62,-0.48) -- (-0.38,-0.88) -- cycle;
+    \draw[dtz part] (-0.5,1) -- (0.5,0.6) -- (0.5,-0.6) -- (-0.5,-1) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.4,0.5) {0};
+    \node[dtz txt, anchor=west] at (-0.4,-0.5) {1};
+    \node[dtz lbl, anchor=south] at (0.12,1.29) {};
+    \node[dtz txt, anchor=south west] at (0.79,-0.76) {$\times$8};
+    \coordinate (in0) at (-0.5,0.5);
+    \coordinate (in1) at (-0.5,-0.5);
+    \coordinate (y) at (0.5,0);
+    \coordinate (sel) at (0,-0.8);
+  \end{scope}
+  \begin{scope}[shift={(5.5,2.5)}, name prefix=R-]  % stack of 8 dff
+    \draw[dtz part] (-0.51,-0.76) -- (0.99,-0.76) -- (0.99,1.24) -- (-0.51,1.24) -- cycle;
+    \draw[dtz part] (-0.63,-0.88) -- (0.87,-0.88) -- (0.87,1.12) -- (-0.63,1.12) -- cycle;
+    \draw[dtz part] (-0.75,-1) -- (0.75,-1) -- (0.75,1) -- (-0.75,1) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.62,0.5) {D};
+    \node[dtz txt, anchor=east] at (0.62,0.5) {Q};
+    \draw[dtz line] (-0.75,-0.35) -- (-0.55,-0.5) -- (-0.75,-0.65);
+    \node[dtz lbl, anchor=south] at (0.12,1.29) {q\_reg[7:0]};
+    \node[dtz txt, anchor=south west] at (1.04,-0.76) {$\times$8};
+    \coordinate (d) at (-0.75,0.5);
+    \coordinate (clk) at (-0.75,-0.5);
+    \coordinate (q) at (0.75,0.5);
+  \end{scope}
+  \pic (q) at (8.5,3) {outpin={q[7:0]}};
+  % wires
+  \draw[dtz bus] (a-p) -- (M-in0);
+  \draw[dtz wire] ($(a-p)+(0.12,-0.12)$) -- ++(0.16,0.24) node[dtz txt, anchor=south] {8};
+  \draw[dtz bus] (b-p) -- (M-in1);
+  \draw[dtz wire] ($(b-p)+(0.12,-0.12)$) -- ++(0.16,0.24) node[dtz txt, anchor=south] {8};
+  \draw[dtz wire] (sel-p) -| (M-sel);
+  \draw[dtz bus] (M-y) -- (R-d);
+  \draw[dtz wire] ($(M-y)+(0.31,-0.12)$) -- ++(0.16,0.24) node[dtz txt, anchor=south] {8};
+  \draw[dtz wire] (clk-p) -- ++(0.75,0) |- (R-clk);
+  \draw[dtz bus] (R-q) -- (q-p);
+  \draw[dtz wire] ($(R-q)+(0.31,-0.12)$) -- ++(0.16,0.24) node[dtz txt, anchor=south] {8};
+\end{tikzpicture}
+\end{document}

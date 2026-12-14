@@ -1,0 +1,59 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{digitikz}
+\begin{document}
+\begin{tikzpicture}
+  % regions
+  \draw[dtz region] (-1,-16.5) rectangle (2,-13.5);
+  \node[dtz txt, anchor=north west, gray] at (-0.95,-13.55) {test\_region};
+  % parts
+  \pic (P0) at (0,0) {and2={and2}};
+  \pic (P1) at (3,0) {or2={or2}};
+  \pic (P2) at (6,0) {xor2={xor2}};
+  \pic (P3) at (9,0) {nand2={nand2}};
+  \pic (P4) at (12,0) {nor2={nor2}};
+  \pic (P5) at (15,0) {xnor2={xnor2}};
+  \pic (P6) at (0,-3) {and3={and3}};
+  \pic (P7) at (3,-3) {or3={or3}};
+  \pic (P8) at (6,-3) {nand3={nand3}};
+  \pic (P9) at (9,-3) {nor3={nor3}};
+  \pic (P10) at (12,-3) {inv={inv}};
+  \pic (P11) at (15,-3) {buf={buf}};
+  \pic (P12) at (0,-6) {dff={dff}};
+  \pic (P13) at (3,-6) {dffr={dffr}};
+  \pic (P14) at (6,-6) {latch={latch}};
+  \pic (P15) at (9,-6) {icg={icg}};
+  \pic (P16) at (12,-6) {sync={sync}};
+  \pic (P17) at (15,-6) {fifo={fifo}};
+  \pic (P18) at (0,-9) {mux2={mux2}};
+  \pic (P19) at (3,-9) {mux4={mux4}};
+  \pic (P20) at (6,-9) {div};
+  \pic (P21) at (9,-9) {pll};
+  \pic (P22) at (12,-9) {ldo={ldo}};
+  \pic (P23) at (15,-9) {vdd};
+  \pic (P24) at (0,-12) {gnd};
+  \pic (P25) at (3,-12) {inpin={in}};
+  \pic (P26) at (6,-12) {outpin={out}};
+  \begin{scope}[shift={(0,-15)}, name prefix=BB-]  % block BB
+    \draw[dtz part] (-1,-0.75) -- (1,-0.75) -- (1,0.75) -- (-1,0.75) -- cycle;
+    \draw[dtz line] (-1,0.4) -- (-0.8,0.25) -- (-1,0.1);
+    \node[dtz txt, anchor=west] at (-0.73,0.25) {clk};
+    \node[dtz txt, anchor=west] at (-0.9,-0.25) {a};
+    \node[dtz txt, anchor=east] at (0.9,0) {y};
+    \node[dtz txt, anchor=north] at (0,0.67) {cfg};
+    \node[dtz txt, anchor=south] at (0,-0.67) {irq};
+    \node[dtz lbl] at (0,0) {block\_x};
+    \coordinate (clk) at (-1,0.25);
+    \coordinate (a) at (-1,-0.25);
+    \coordinate (y) at (1,0);
+    \coordinate (cfg) at (0,0.75);
+    \coordinate (irq) at (0,-0.75);
+  \end{scope}
+  % hand-written wires to named coordinates, as a user would write them
+  \draw[dtz wire] (P12-q) -- ++(0.5,0) |- (P13-d);
+  \draw[dtz bus] (P25-p) -- ++(0.5,0) |- (BB-a);
+  \draw[dtz wire] (P21-out) -- (P22-en);
+  \draw[dtz wire] (BB-y) -| (P26-p);
+  \fill (8,-15) circle[radius=1.4pt];
+  \node[dtz note] at (6,-15) {free $V_{DD}$ note};
+\end{tikzpicture}
+\end{document}

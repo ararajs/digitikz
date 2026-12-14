@@ -1,0 +1,56 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{digitikz}
+\begin{document}
+\begin{tikzpicture}
+  % regions
+  \draw[dtz region] (2,-2.25) rectangle (10.25,3);
+  \node[dtz txt, anchor=north west, gray] at (2.05,2.95) {core clock domain};
+  % parts
+  \pic (din) at (-2,2) {inpin={din[7:0]}};
+  \pic (byp) at (-2,1) {inpin={byp[7:0]}};
+  \pic (sel) at (-2,0.25) {inpin={sel}};
+  \pic (clk_en) at (-2,-1) {inpin={clk\_en}};
+  \pic (ref_clk) at (-2,-2) {inpin={ref\_clk}};
+  \pic (op) at (6,3.5) {inpin={op}};
+  \pic (PLL0) at (-0.75,-2) {pll};
+  \pic (CG0) at (3,-1.25) {icg};
+  \pic (MX0) at (3,1.5) {mux2};
+  \pic (R0) at (5.5,1) {dff={q\_reg}};
+  \begin{scope}[shift={(8.5,1)}, name prefix=ALU-]  % block ALU
+    \draw[dtz part] (-1,-0.5) -- (1,-0.5) -- (1,0.5) -- (-1,0.5) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.9,0) {a};
+    \node[dtz txt, anchor=east] at (0.9,0) {y};
+    \node[dtz txt, anchor=north] at (0,0.42) {op};
+    \node[dtz lbl] at (0,0) {ALU};
+    \coordinate (a) at (-1,0);
+    \coordinate (y) at (1,0);
+    \coordinate (op) at (0,0.5);
+  \end{scope}
+  \pic (dout) at (11,1) {outpin={dout[7:0]}};
+  \pic (LDO0) at (0.5,-4.25) {ldo={LDO0}};
+  \pic (vcore) at (2.5,-4.25) {outpin={vdd\_core}};
+  % wires
+  \draw[dtz wire] (ref_clk-p) -- (PLL0-ref);
+  \draw[dtz wire] (PLL0-out) -- ++(1.25,0) |- (CG0-clk);
+  \node[dtz txt, anchor=south] at (0.625,-1.96) {clk\_pll};
+  \draw[dtz wire] (clk_en-p) -- (CG0-en);
+  \draw[dtz bus] (din-p) -- (MX0-in0);
+  \draw[dtz wire] ($(din-p)+(0.12,-0.12)$) -- ++(0.16,0.24) node[dtz txt, anchor=south] {8};
+  \draw[dtz bus] (byp-p) -- (MX0-in1);
+  \draw[dtz wire] ($(byp-p)+(0.12,-0.12)$) -- ++(0.16,0.24) node[dtz txt, anchor=south] {8};
+  \draw[dtz wire] (sel-p) -| (MX0-sel);
+  \draw[dtz bus] (MX0-y) -- (R0-d);
+  \draw[dtz wire] ($(MX0-y)+(0.12,-0.12)$) -- ++(0.16,0.24) node[dtz txt, anchor=south] {8};
+  \node[dtz txt, anchor=south] at (4.245,1.54) {d\_nxt};
+  \draw[dtz wire] (CG0-gclk) -- ++(0.5,0) |- (R0-clk);
+  \node[dtz txt, anchor=west] at (4.32,-0.375) {gclk};
+  \draw[dtz bus] (R0-q) -- ++(0.75,0) |- (ALU-a);
+  \draw[dtz wire] ($(R0-q)+(0.12,-0.12)$) -- ++(0.16,0.24) node[dtz txt, anchor=south] {8};
+  \node[dtz txt, anchor=south] at (6.755,1.54) {q};
+  \draw[dtz wire] (op-p) -| (ALU-op);
+  \draw[dtz bus] (ALU-y) -- (dout-p);
+  \draw[dtz wire] ($(ALU-y)+(0.12,-0.12)$) -- ++(0.16,0.24) node[dtz txt, anchor=south] {8};
+  \node[dtz txt, anchor=south] at (10.625,1.04) {res};
+  \draw[dtz wire] (LDO0-vout) -- (vcore-p);
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,34 @@
+# --- Secrets: never commit these, even by accident ---
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+*credentials*.json
+*secret*
+.npmrc
+.netrc
+.claude/settings.local.json
+
+# --- LaTeX build output (regenerate with pdflatex) ---
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+tikz_test/*.pdf
+
+# --- OS and editor clutter ---
+Thumbs.db
+desktop.ini
+.DS_Store
+*.swp
+*~
+.vscode/
+.idea/
+node_modules/
