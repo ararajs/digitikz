@@ -15,4 +15,24 @@
 \begin{document}
 \begin{tikzpicture}\body\end{tikzpicture}
 \begin{tikzpicture}[dtz dark]\body\end{tikzpicture}
+% Region fills and layers: back (default), normal (over parts and wires), front (over everything)
+\begin{tikzpicture}
+  % regions
+  \draw[dtz region, fill={rgb,255:red,147;green,197;blue,253}, fill opacity=0.6] (0,0) rectangle (4,3);
+  \node[dtz txt, anchor=north west, text=dtzmute] at (0.05,2.95) {back};
+  % parts
+  \pic (A) at (2,1.5) {dff};
+  \pic (B) at (7,1.5) {dff};
+  \pic (C) at (12,1.5) {dff};
+  \pic (i) at (-1,2) {inpin={i}};
+  \pic (o) at (15,2) {outpin={o}};
+  % wires
+  \draw[dtz wire] (i-p) -- (o-p);
+  % regions over the parts and wires
+  \draw[dtz region, solid, draw={rgb,255:red,217;green,119;blue,6}, fill={rgb,255:red,252;green,211;blue,77}, fill opacity=0.6] (5,0) rectangle (9,3);
+  \node[dtz txt, anchor=north west, text={rgb,255:red,217;green,119;blue,6}] at (5.05,2.95) {normal};
+  % regions over everything
+  \draw[dtz region, dotted, draw={rgb,255:red,5;green,150;blue,105}, fill={rgb,255:red,110;green,231;blue,183}, fill opacity=0.6] (10,0) rectangle (14,3);
+  \node[dtz txt, anchor=north west, text={rgb,255:red,5;green,150;blue,105}] at (10.05,2.95) {front};
+\end{tikzpicture}
 \end{document}

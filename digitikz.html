@@ -186,6 +186,7 @@ wire FF0.q -> FF1.d [x=2.5]             % shift the vertical trunk to x=2.5 (y= 
   <h4>Annotations</h4>
 <pre>region "clk_core domain" (2,-2) (10,3)
 region "aon" (12,-2) (16,3) [solid, color=#059669]   % outline: dashed (default), dotted or solid; color= tints it and its name
+region "pd" (17,-2) (21,3) [fill=#93c5fd, opacity=25]     % shaded; layer: back (default, under everything), normal (over normal parts and wires) or front (over everything)
 text "note" at (5,4)
 dot (3,1)</pre>
   <h4>Part types and ports</h4>
@@ -544,11 +545,15 @@ function parseStmt(tk) {
     if (p.length < 2) throw Error('region "name" (x1,y1) (x2,y2)');
     const it = { kind: 'region', s: s ? s.v : '', x1: Math.min(p[0].x, p[1].x), y1: Math.min(p[0].y, p[1].y), x2: Math.max(p[0].x, p[1].x), y2: Math.max(p[0].y, p[1].y), dash: 'dashed' };
     // Outline: dashed (default), dotted or solid; color= sets the outline and the name.
+    // fill= and opacity= shade the inside; back (default) / normal / front pick the layer.
     for (const t of tk) if (t.t === 'opt') for (let o of t.v.split(',')) {
       o = o.trim(); if (!o) continue;
       if (['dashed', 'dotted', 'solid'].includes(o)) it.dash = o;
+      else if (['back', 'normal', 'front'].includes(o)) it.layer = o;
       else if (/^(color|colour)\s*=/.test(o)) it.color = hexColor(o.split('=')[1]);
-      else throw Error(`unknown region option "${o}" (dashed, dotted, solid, color=#rrggbb)`);
+      else if (/^fill\s*=/.test(o)) it.fill = hexColor(o.split('=')[1]);
+      else if (/^opacity\s*=/.test(o)) it.opacity = pct(o.split('=')[1]);
+      else throw Error(`unknown region option "${o}" (dashed, dotted, solid, back, normal, front, color=, fill=, opacity=0..100)`);
     }
     return it;
   }
@@ -875,13 +880,16 @@ function computeRoutes(model) {
 // Drawing layers, bottom to top. back / front work on parts and wires alike:
 // 0 back parts, 1 back wires, 2 parts, 3 wires (then junction dots), 4 front parts, 5 front wires.
 // Text notes sit on top of everything; a [back] note goes behind the normal parts.
-const LAYER = it => it.kind === 'part' ? (it.back ? 0 : it.front ? 4 : 2) : it.kind === 'text' ? (it.back ? 1.5 : 6) : (it.opts.back ? 1 : it.opts.front ? 5 : 3);
+// Regions: back (default) under everything, normal over the normal parts and wires, front over all but notes.
+const LAYER = it => it.kind === 'part' ? (it.back ? 0 : it.front ? 4 : 2) : it.kind === 'text' ? (it.back ? 1.5 : 6)
+  : it.kind === 'region' ? ({ normal: 3.75, front: 5.5 }[it.layer] ?? -1) : (it.opts.back ? 1 : it.opts.front ? 5 : 3);
 // A wire may cross this part on purpose (they're on different layers by choice), so routing and the
 // layout check leave that crossing alone.
 const layerName = it => { const o = it.kind === 'part' ? it : it.opts; return o.back ? 'back' : o.front ? 'front' : 'normal'; };
 const crossesOk =(w, it) => w.opts.back || w.opts.front || it.back || it.front;
-function layered(parts, wires, partFn, wireFn, dotsFn, notes = [], noteFn = () => {}) {
-  const L = [...parts.map(it => ({ z: LAYER(it), draw: () => partFn(it) })),
+function layered(parts, wires, partFn, wireFn, dotsFn, notes = [], noteFn = () => {}, regions = [], regionFn = () => {}) {
+  const L = [...regions.map(it => ({ z: LAYER(it), draw: () => regionFn(it) })),
+             ...parts.map(it => ({ z: LAYER(it), draw: () => partFn(it) })),
              ...wires.map((r, i) => ({ z: LAYER(r.w), draw: () => wireFn(r, i) })),
              { z: 3.5, draw: dotsFn },
              ...notes.map(t => ({ z: LAYER(t), draw: () => noteFn(t) }))];
@@ -1269,12 +1277,12 @@ function libraryTikz(types) { return `\\tikzset{\n${types.map(picDef).join('\n')
 function tikzPicture(model, routes, theme = ($('#expTheme') || {}).value || 'light') {
   const o = [theme === 'dark' ? '\\begin{tikzpicture}[dtz dark]' : '\\begin{tikzpicture}'], I = model.items;
   const regions = I.filter(i => i.kind === 'region'), parts = I.filter(i => i.kind === 'part');
-  if (regions.length) o.push('  % regions');
-  for (const r of regions) {
+  const regionTikz = r => {
     const col = r.color ? texColor(r.color) : null, dash = { dotted: ', dotted', solid: ', solid' }[r.dash] || '';
-    o.push(`  \\draw[dtz region${dash}${col ? `, draw=${col}` : ''}] ${P2(r.x1, r.y1)} rectangle ${P2(r.x2, r.y2)};`);
+    const fill = r.fill ? `, fill=${texColor(r.fill)}${r.opacity != null ? `, fill opacity=${fmt(r.opacity / 100)}` : ''}` : '';
+    o.push(`  \\draw[dtz region${dash}${col ? `, draw=${col}` : ''}${fill}] ${P2(r.x1, r.y1)} rectangle ${P2(r.x2, r.y2)};`);
     if (r.s) o.push(`  \\node[dtz txt, anchor=north west, text=${col || 'dtzmute'}] at ${P2(r.x1 + 0.05, r.y2 - 0.05)} {${texEsc(r.s)}};`);
-  }
+  };
   // Same layer order as the canvas (see LAYER). A wire drawn before one of its parts still
   // needs that port's coordinate, so it is named just before the wire (the part redraws it in place).
   const drawn = new Set(), named = new Set();
@@ -1305,10 +1313,10 @@ function tikzPicture(model, routes, theme = ($('#expTheme') || {}).value || 'lig
   };
   const dots = [...routes.autoDots, ...I.filter(i => i.kind === 'dot').map(d => [d.x, d.y])];
   const dotsTikz = () => { for (const [x, y] of dots) o.push(`  \\fill[dtz dot] ${P2(x, y)} circle[radius=1.4pt];`); };
-  const HEAD = { 0: 'parts behind the wires', 1: 'wires behind the parts', 2: 'parts', 3: 'wires', 4: 'parts over the wires', 5: 'wires over the parts' };
+  const HEAD = { '-1': 'regions', 3.75: 'regions over the parts and wires', 5.5: 'regions over everything', 0: 'parts behind the wires', 1: 'wires behind the parts', 2: 'parts', 3: 'wires', 4: 'parts over the wires', 5: 'wires over the parts' };
   let lastZ = null;
   const noteTikz = t => o.push(`  \\node[dtz note] at ${P2(t.x, t.y)} {${texEsc(t.s)}};`);
-  for (const { z, draw } of layered(parts, routes.wires, partTikz, wireTikz, dotsTikz, I.filter(i => i.kind === 'text'), noteTikz)) {
+  for (const { z, draw } of layered(parts, routes.wires, partTikz, wireTikz, dotsTikz, I.filter(i => i.kind === 'text'), noteTikz, regions, regionTikz)) {
     if (z !== lastZ && HEAD[z]) o.push(`  % ${HEAD[z]}`);
     lastZ = z; draw();
   }
@@ -1356,14 +1364,17 @@ const COLORS = new Set(['red', 'blue', 'green', 'orange', 'purple', 'gray', 'bla
 // The drawing as SVG markup in the current PAINT; ov = editor-only overlay (ports).
 function contentSVG() {
   const I = model.items; let o = '', ov = '';
-  for (const r of I.filter(i => i.kind === 'region')) {
+  const regionSVG = r => {
     const x = r.x1 * S, y = -r.y2 * S, w = (r.x2 - r.x1) * S, h = (r.y2 - r.y1) * S;
-    // The whole inside grabs the region (parts and wires drawn on top still take their own clicks).
+    // Under everything, the whole inside grabs the region (parts and wires on top still take their
+    // own clicks). Over parts it grabs only by its outline and name, so the parts stay clickable.
+    const grabInside = LAYER(r) < 0;
     const dash = { dashed: ' stroke-dasharray="5 3"', dotted: ' stroke-dasharray="0.1 3" stroke-linecap="round"' }[r.dash] || '';
     const sw = r.dash === 'dotted' ? 1.6 : 1;
-    o += `<g class="region${selLine === r.line ? ' sel' : ''}" data-line="${r.line}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="transparent" stroke="transparent" stroke-width="10" style="cursor:move"/><path d="M${x} ${y}h${w}v${h}h${-w}z" fill="none" stroke="${r.color || PAINT.mute}" stroke-width="${sw}"${dash}/>${r.s ? svgText(r.s, x + 3, y + 3, 'nw', 's', 'style="cursor:move"', r.color || PAINT.muteText) : ''}</g>`;
-  }
-  // Regions first, notes last, and everything else in LAYER order.
+    const fill = r.fill ? `fill="${r.fill}"${r.opacity != null ? ` fill-opacity="${fmt(r.opacity / 100)}"` : ''}` : 'fill="none"';
+    o += `<g class="region${selLine === r.line ? ' sel' : ''}" data-line="${r.line}"><path d="M${x} ${y}h${w}v${h}h${-w}z" ${fill} stroke="${r.color || PAINT.mute}" stroke-width="${sw}"${dash} style="pointer-events:${grabInside ? 'visiblePainted' : 'stroke'}"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="${grabInside ? 'transparent' : 'none'}" stroke="transparent" stroke-width="10" style="cursor:move"/>${r.s ? svgText(r.s, x + 3, y + 3, 'nw', 's', 'style="cursor:move"', r.color || PAINT.muteText) : ''}</g>`;
+  };
+  // Everything in LAYER order: regions, parts, wires, dots and notes.
   const partSVG = it => {
     const sh = shapeOf(it), [bx1, by1, bx2, by2] = sh.box;
     o += `<g class="part${selLine === it.line ? ' sel' : ''}" data-line="${it.line}" transform="translate(${fmt(it.x * S)},${fmt(-it.y * S)})"><rect x="${bx1 * S - 3}" y="${-by2 * S - 3}" width="${(bx2 - bx1) * S + 6}" height="${(by2 - by1) * S + 6}" fill="transparent"/>${primsSVG(sh.prims, labelOf(it), it)}</g>`;
@@ -1395,7 +1406,7 @@ function contentSVG() {
     for (const d of I.filter(i => i.kind === 'dot')) o += `<g class="part${selLine === d.line ? ' sel' : ''}" data-line="${d.line}"><circle cx="${fmt(d.x * S)}" cy="${fmt(-d.y * S)}" r="7" fill="transparent"/><circle cx="${fmt(d.x * S)}" cy="${fmt(-d.y * S)}" r="2.6" fill="${PAINT.fg}" stroke="${PAINT.fg}"/></g>`;
   };
   const noteSVG = t => { o += `<g class="part${selLine === t.line ? ' sel' : ''}" data-line="${t.line}">${svgText(t.s, t.x * S, -t.y * S, 'c', 'n')}</g>`; };
-  for (const { draw } of layered(I.filter(i => i.kind === 'part'), routes.wires, partSVG, wireSVG, dotsSVG, I.filter(i => i.kind === 'text'), noteSVG)) draw();
+  for (const { draw } of layered(I.filter(i => i.kind === 'part'), routes.wires, partSVG, wireSVG, dotsSVG, I.filter(i => i.kind === 'text'), noteSVG, I.filter(i => i.kind === 'region'), regionSVG)) draw();
   return { o, ov };
 }
 function renderSVG() {
@@ -1959,24 +1970,37 @@ $('#bTheme').onclick = () => { uiTheme = uiTheme === 'dark' ? 'light' : 'dark'; 
 
 /* ---------- colour panel for the selected part or wire ---------- */
 let propsFor = null;
-// Region panel: outline colour (also the name's colour) and line style.
+// Region panel: outline colour (also the name's colour), line style, fill, opacity and layer.
 function renderRegionProps(box, it) {
-  const key = `region:${it.line}`;
+  const key = `region:${it.line}`, LAYERS = ['back', 'normal', 'front'], DASH = ['dashed', 'dotted', 'solid'];
   if (propsFor !== key) {
     propsFor = key;
+    const sel = (id, vals, cur) => `<select id="${id}">${vals.map(v => `<option${v === cur ? ' selected' : ''}>${v}</option>`).join('')}</select>`;
     box.innerHTML = `<div class="t">Region${it.s ? ` "${escH(it.s)}"` : ''}</div>` +
       `<div class="r"><label>Colour</label><input type="color" id="pRCol" value="${it.color || '#9ca3af'}"><span class="n" id="pRColT"></span></div>` +
-      `<div class="r"><label>Line</label><select id="pDash">${['dashed', 'dotted', 'solid'].map(v => `<option${v === it.dash ? ' selected' : ''}>${v}</option>`).join('')}</select></div>` +
+      `<div class="r"><label>Line</label>${sel('pDash', DASH, it.dash)}</div>` +
+      `<div class="r"><label>Fill</label><input type="color" id="pRFill" value="${it.fill || '#ffffff'}"><span class="n" id="pRFillT"></span></div>` +
+      `<div class="r"><label>Opacity</label><input type="range" id="pROp" min="0" max="100" step="5" value="${it.opacity ?? 100}"><span class="v" id="pROpV"></span></div>` +
+      `<div class="r"><label>Layer</label>${sel('pRLayer', LAYERS, it.layer || 'back')}<span class="n" id="pRLayerT"></span></div>` +
       `<div class="r"><button id="pReset">Reset</button></div>`;
     const set = fn => patchLine(it.line, l => setPartOpts(l, fn));
-    $('#pRCol').oninput = e => set(os => [...os.filter(s => !/^(color|colour)\s*=/.test(s)), `color=${e.target.value}`]);
-    $('#pRCol').onchange = () => commitNow();
-    $('#pDash').onchange = e => { const v = e.target.value; set(os => [...os.filter(s => !['dashed', 'dotted', 'solid'].includes(s)), ...(v === 'dashed' ? [] : [v])]); commitNow(); renderSVG(); };
-    $('#pReset').onclick = () => { set(os => os.filter(s => !/^(color|colour)\s*=/.test(s) && !['dashed', 'dotted', 'solid'].includes(s))); commitNow(); propsFor = null; renderSVG(); };
+    const word = (list, v, dflt) => set(os => [...os.filter(s => !list.includes(s)), ...(v === dflt ? [] : [v])]);
+    const kv = (k, re, v) => set(os => [...os.filter(s => !re.test(s)), ...(v != null ? [`${k}=${v}`] : [])]);
+    $('#pRCol').oninput = e => kv('color', /^(color|colour)\s*=/, e.target.value);
+    $('#pRFill').oninput = e => kv('fill', /^fill\s*=/, e.target.value);
+    $('#pROp').oninput = e => kv('opacity', /^opacity\s*=/, +e.target.value >= 100 ? null : e.target.value);
+    for (const id of ['pRCol', 'pRFill', 'pROp']) $('#' + id).onchange = () => commitNow();
+    $('#pDash').onchange = e => { word(DASH, e.target.value, 'dashed'); commitNow(); renderSVG(); };
+    $('#pRLayer').onchange = e => { word(LAYERS, e.target.value, 'back'); commitNow(); renderSVG(); };
+    $('#pReset').onclick = () => { set(os => os.filter(s => !/^(color|colour|fill|opacity)\s*=|^(dashed|dotted|solid|back|normal|front)$/.test(s))); commitNow(); propsFor = null; renderSVG(); };
   }
   const cur = itemAt(selLine);
   if ($('#pRColT')) $('#pRColT').textContent = cur.color || 'default';
+  if ($('#pRFillT')) $('#pRFillT').textContent = cur.fill || 'none';
+  if ($('#pROpV')) $('#pROpV').textContent = cur.opacity ?? 100;
+  if ($('#pRLayerT')) $('#pRLayerT').textContent = { back: 'under everything', normal: 'over normal parts and wires', front: 'over everything' }[cur.layer || 'back'];
   if ($('#pDash') && document.activeElement !== $('#pDash')) $('#pDash').value = cur.dash;
+  if ($('#pRLayer') && document.activeElement !== $('#pRLayer')) $('#pRLayer').value = cur.layer || 'back';
   box.hidden = false;
 }
 function renderProps() {
