@@ -1,0 +1,49 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{digitikz}
+% Block names on fixed-size blocks: A grows to fit (no size); B shrinks to tiny on two lines;
+% C is flagged by the layout check; E font=tiny; F ports=tiny; G font=small.
+\begin{document}
+\begin{tikzpicture}
+  \begin{scope}[shift={(0,0)}, name prefix=A-]  % block A
+    \draw[dtz part] (-2,-0.75) -- (2,-0.75) -- (2,0.75) -- (-2,0.75) -- cycle;
+    \node[dtz txt, anchor=west] at (-1.9,0.25) {a};
+    \node[dtz txt, anchor=west] at (-1.9,-0.25) {b};
+    \node[dtz txt, anchor=east] at (1.9,0) {y};
+    \node[dtz lbl] at (0,0) {Memory Controller};
+  \end{scope}
+  \begin{scope}[shift={(5,0)}, name prefix=B-]  % block B
+    \draw[dtz part] (-1,-0.75) -- (1,-0.75) -- (1,0.75) -- (-1,0.75) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.9,0.25) {a};
+    \node[dtz txt, anchor=west] at (-0.9,-0.25) {b};
+    \node[dtz txt, anchor=east] at (0.9,0) {y};
+    \node[dtz lbl, font=\tiny, align=center] at (0,0) {Memory \\ Controller};
+  \end{scope}
+  \begin{scope}[shift={(9,0)}, name prefix=C-]  % block C
+    \draw[dtz part] (-1.25,-0.75) -- (1.25,-0.75) -- (1.25,0.75) -- (-1.25,0.75) -- cycle;
+    \node[dtz txt, anchor=west] at (-1.15,0.25) {addr};
+    \node[dtz txt, anchor=west] at (-1.15,-0.25) {data};
+    \node[dtz txt, anchor=east] at (1.15,0) {y};
+    \node[dtz lbl, font=\tiny, align=center] at (0,0) {Memory \\ Controller Unit};
+  \end{scope}
+  \begin{scope}[shift={(0,-3)}, name prefix=E-]  % block E
+    \draw[dtz part] (-1,-0.75) -- (1,-0.75) -- (1,0.75) -- (-1,0.75) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.9,0.25) {a};
+    \node[dtz txt, anchor=west] at (-0.9,-0.25) {b};
+    \node[dtz txt, anchor=east] at (0.9,0) {y};
+    \node[dtz lbl, font=\tiny] at (0,0) {ALU};
+  \end{scope}
+  \begin{scope}[shift={(5,-3)}, name prefix=F-]  % block F
+    \draw[dtz part] (-1.25,-0.75) -- (1.25,-0.75) -- (1.25,0.75) -- (-1.25,0.75) -- cycle;
+    \node[dtz lbl, font=\tiny, anchor=west] at (-1.15,0.25) {request\_a};
+    \node[dtz lbl, font=\tiny, anchor=west] at (-1.15,-0.25) {request\_b};
+    \node[dtz lbl, font=\tiny, anchor=east] at (1.15,0) {grant};
+    \node[dtz lbl, font=\tiny] at (0,0) {Arbiter};
+  \end{scope}
+  \begin{scope}[shift={(9,-3)}, name prefix=G-]  % block G
+    \draw[dtz part] (-1,-0.5) -- (1,-0.5) -- (1,0.5) -- (-1,0.5) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.9,0) {a};
+    \node[dtz txt, anchor=east] at (0.9,0) {y};
+    \node[dtz lbl] at (0,0) {PLL};
+  \end{scope}
+\end{tikzpicture}
+\end{document}

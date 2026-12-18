@@ -82,10 +82,19 @@
   .port:hover,.port.hot{fill:var(--acc);stroke:var(--acc);opacity:1!important}
   .part{cursor:move}
   .wire{cursor:pointer}
-  #props{position:absolute;top:8px;right:8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;box-shadow:0 4px 16px rgba(0,0,0,.12);min-width:210px}
-  #props[hidden]{display:none}
-  #props .t{font-weight:600;margin-bottom:6px}
-  #props .r{display:flex;align-items:center;gap:8px;margin:4px 0}
+  /* Style strip: docked at the top of the sidebar, foldable to its title bar. */
+  #styleBar{cursor:pointer;user-select:none}
+  #styleBar:hover{background:var(--btnh)}
+  #styleFold{display:inline-block;width:12px;transition:transform .12s}
+  #style.folded #styleFold{transform:rotate(-90deg)}
+  #style.folded #props{display:none}
+  #styleWhat{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #props{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;padding:4px 10px 6px;font-size:12px;border-bottom:1px solid var(--line)}
+  #props .t{display:none}
+  #props .empty{grid-column:1/-1;color:var(--mute);padding:4px 0}
+  #props .r:has(> span.n:only-child){grid-column:1/-1;margin:0}
+  #props .r{display:flex;align-items:center;gap:8px;margin:3px 0;min-width:0}
+  #props .r .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #props .r label{width:58px;color:var(--mute)}  #props input[type=color]{width:34px;height:22px;padding:0;border:1px solid var(--line);border-radius:4px;background:none;cursor:pointer}
   #props input[type=range]{flex:1}
   #props .v{width:30px;text-align:right;font-variant-numeric:tabular-nums}
@@ -122,10 +131,13 @@
       <g id="world"><rect x="-40000" y="-40000" width="80000" height="80000" fill="url(#gMajor)"/><g id="content"></g><g id="overlay"></g></g>
     </svg>
     <div id="status"></div>
-    <div id="props" hidden></div>
     <div id="hint">drag parts · drag port→port to wire · block corner to resize · R rotate · M mirror · dbl-click to label · Del to delete · wheel to zoom</div>
   </section>
   <section id="side">
+    <div id="style">
+      <div class="bar" id="styleBar" title="Click to fold or unfold"><span id="styleFold">▾</span><b>Style</b> <span id="styleWhat"></span></div>
+      <div id="props"></div>
+    </div>
     <div class="bar"><b>Source</b> (.dtz) <span class="sp"></span><span id="cnt"></span></div>
     <div id="edWrap"><pre id="hl"></pre><textarea id="ed" spellcheck="false" wrap="off" autocomplete="off"></textarea></div>
     <div id="errs"></div>
@@ -154,7 +166,7 @@ dff  FF9 at (9,0) [mirror]                % data flows right-to-left; text stays
 <pre>block CORE at (0,0) "core" in:>clk,addr[0:31],wdata[31:0] out:rdata[31:0] top:irq[0:7]
 wire CPU.rdata[*] -> CORE.wdata[*]       % every port named rdata&lt;n&gt;, one wire each, matched in order
 wire CPU.d[0:7] -> CORE.addr[8:15]       % any equal-length ranges</pre>
-  Wide buses between two blocks get one lane per bit so the wires never draw on top of each other; top/bottom port names too long for their 0.5 spacing are written vertically. Without <code>size</code>, the block grows to fit its ports, their names and its label.
+  Wide buses between two blocks get one lane per bit so the wires never draw on top of each other; top/bottom port names too long for their 0.5 spacing are written vertically. Without <code>size</code>, the block grows to fit its ports, their names and its name. With <code>size 3x2</code> (or after dragging its corner) it keeps that size and its name shrinks to fit, stepping down from small to footnote, script and tiny, then onto two lines; the layout check speaks up only if it still won't fit. <code>[font=tiny]</code> sets the name size yourself, <code>[ports=tiny]</code> the port names (default script), and <b>Fit to name</b> in the Style strip drops the size again.
   <h4>Colours and dark mode</h4>
 <pre>dff R0 at (5,0.5) "q_reg" [edge=#7c3aed, fill=#c4b5fd, opacity=50]   % outline, fill, fill opacity 0–100 (glass)
 wire MX0.y -> R0.d [color=#7c3aed, opacity=70]                       % wire colour and line opacity 0–100</pre>
@@ -365,26 +377,69 @@ def('pad', { prefix: 'PAD', pic: 'pad', box: [-0.35, -0.175, 0, 0.175], ports: {
 
 /* ---------- generic block ---------- */
 // Rough TeX text width in cm: \scriptsize ('s') for port names, \small ('n') for labels.
+// Text sizes, named after LaTeX's: n \small (labels), f \footnotesize, s \scriptsize (port names), t \tiny.
+// px = canvas font size, k = width relative to \small, lh = line height in cm.
+const FONT = { n: { px: 12, tex: '\\small', k: 1, lh: 0.32 }, f: { px: 10.7, tex: '\\footnotesize', k: 0.89, lh: 0.29 },
+               s: { px: 9.5, tex: '\\scriptsize', k: 0.82, lh: 0.26 }, t: { px: 6.8, tex: '\\tiny', k: 0.57, lh: 0.2 } };
+const FONT_OF = { small: 'n', footnote: 'f', footnotesize: 'f', script: 's', scriptsize: 's', tiny: 't' };
+const FONT_NAME = { n: 'small', f: 'footnote', s: 'script', t: 'tiny' };
 function textW(s, sz) {
   let w = 0;
-  for (const ch of disp(s)) w += /[A-Z]/.test(ch) ? (sz === 'n' ? 0.25 : 0.21) : (sz === 'n' ? 0.16 : 0.13);
+  for (const ch of disp(s)) {
+    const up = /[A-Z]/.test(ch);
+    w += sz === 's' ? (up ? 0.21 : 0.13) : (up ? 0.25 : 0.16) * (FONT[sz] || FONT.n).k;
+  }
   return w;
 }
 // Smallest block that fits its ports at the 0.5 pitch AND keeps every port
 // name clear of the centred label (rounded up to 0.5 so ports stay on grid).
 const portText = p => p.show || p.n;   // what a block port shows: its name, or its parameter range
-const widest = l => l.length ? Math.max(...l.map(p => textW(portText(p), 's'))) : 0;
+const widest = (l, sz = 's') => l.length ? Math.max(...l.map(p => textW(portText(p), sz))) : 0;
 // Top/bottom ports sit 0.5 apart: names wider than that are written vertically.
-const vertNames = l => l.length > 1 && widest(l) > 0.45;
-function blockNeed(it) {
-  const L = it.in || [], R = it.out || [], T = it.top || [], B = it.bot || [];
-  const span = list => list.reduce((m, p) => Math.max(m, (p.clk ? 0.27 : 0.1) + textW(portText(p), 's')), 0);
-  const lab = textW(labelOf(it), 'n'), side = Math.max(span(L), span(R));
+const vertNames = (l, sz = 's') => l.length > 1 && widest(l, sz) > 0.45;
+// Room a block's ports take: the widest side-name column, and how far top/bottom names reach in.
+function blockRoom(it) {
+  const ps = it.ports || 's', L = it.in || [], R = it.out || [], T = it.top || [], B = it.bot || [];
+  const span = list => list.reduce((m, p) => Math.max(m, (p.clk ? 0.27 : 0.1) + textW(portText(p), ps)), 0);
+  const vT = vertNames(T, ps), vB = vertNames(B, ps);
+  const depth = (l, v) => !l.length ? 0 : v ? widest(l, ps) + 0.12 : FONT[ps].lh + 0.08;
+  return { side: Math.max(span(L), span(R)), depth: Math.max(depth(T, vT), depth(B, vB)) };
+}
+// The block's name: how big, and on how many lines. A block that grows to fit (no size)
+// uses font= or \small. A fixed-size block steps the name down through small, footnote,
+// script and tiny until it fits, then tries two lines; over = it still doesn't fit.
+function labelFit(it, W, H) {
+  const s = labelOf(it);
+  if (!s) return { sz: it.font || 'n' };
+  const { side, depth } = blockRoom(it);
+  const aw = W - (side ? 2 * (side + 0.25) : 0.4), ah = H - 2 * depth - 0.1;
+  const fits = (sz, lines) => Math.max(...lines.map(l => textW(l, sz))) <= aw + 1e-6 && lines.length * FONT[sz].lh <= ah + 1e-6;
+  // Best two-line split at a space: the one whose longer line is shortest.
+  const words = disp(s).includes(' ') ? s.split(' ') : null, split = sz => {
+    if (!words) return null;
+    let best = null;
+    for (let i = 1; i < words.length; i++) {
+      const l = [words.slice(0, i).join(' '), words.slice(i).join(' ')], w = Math.max(textW(l[0], sz), textW(l[1], sz));
+      if (!best || w < best.w) best = { l, w };
+    }
+    return best.l;
+  };
+  const sizes = it.font ? [it.font] : it.w == null ? ['n'] : ['n', 'f', 's', 't'];
+  if (it.w == null) return { sz: sizes[0] };                // grows to fit: never shrinks
+  for (const sz of sizes) if (fits(sz, [s])) return { sz };
+  for (const sz of sizes) { const l = split(sz); if (l && fits(sz, l)) return { sz, lines: l }; }
+  const last = sizes[sizes.length - 1];
+  return { sz: last, lines: split(last) || undefined, over: true };
+}
+function blockNeed(it, portsOnly = false) {
+  const ps = it.ports || 's', T = it.top || [], B = it.bot || [], L = it.in || [], R = it.out || [];
+  const { side } = blockRoom(it);
+  const lab = portsOnly ? 0 : textW(labelOf(it), it.font || 'n');
   const up = n => Math.ceil(n * 2 - 1e-9) / 2, nTB = Math.max(T.length, B.length);
-  const vT = vertNames(T), vB = vertNames(B);
+  const vT = vertNames(T, ps), vB = vertNames(B, ps), widest_ = l => widest(l, ps);
   // how far top/bottom names reach into the block
-  const depth = (l, v) => !l.length ? 0 : v ? widest(l) + 0.12 : 0.34;
-  let w = Math.max(1, (side ? 2 * (side + 0.25) : 0.4) + lab, nTB * 0.5 + 0.5, vT ? 0 : widest(T) + 0.2, vB ? 0 : widest(B) + 0.2);
+  const depth = (l, v) => !l.length ? 0 : v ? widest_(l) + 0.12 : FONT[ps].lh + 0.08;
+  let w = Math.max(1, (side ? 2 * (side + 0.25) : 0.4) + lab, nTB * 0.5 + 0.5, vT ? 0 : widest_(T) + 0.2, vB ? 0 : widest_(B) + 0.2);
   // vertical names must stay clear of the side-name columns in the corners
   if ((vT || vB) && side) w = Math.max(w, (nTB - 1) * 0.5 + 2 * (side + 0.3));
   const h = Math.max(1, Math.max(L.length, R.length) * 0.5 + 0.5, 2 * (Math.max(depth(T, vT), depth(B, vB)) + 0.21));
@@ -398,14 +453,15 @@ function blockShape(it) {
   const prims = [rect(-W / 2, -H / 2, W / 2, H / 2)], ports = {};
   const off = (n, i) => ((n - 1) / 2 - i) * 0.5;
   // port name text; bar = drawn with an overline (active low)
-  const pt = (p, x, y, a) => p.bar ? { ...txt(portText(p), x, y, a), bar: true } : txt(portText(p), x, y, a);
+  const ps = it.ports || 's', pt = (p, x, y, a) => p.bar ? { ...txt(portText(p), x, y, a, ps), bar: true } : txt(portText(p), x, y, a, ps);
   Lp.forEach((p, i) => { const y = off(Lp.length, i); ports[p.n] = { x: -W / 2, y, dir: 'l' }; if (p.clk) prims.push(clkL(-W / 2, y)); prims.push(pt(p, -W / 2 + (p.clk ? 0.27 : 0.1), y, 'w')); });
   Rp.forEach((p, i) => { const y = off(Rp.length, i); ports[p.n] = { x: W / 2, y, dir: 'r' }; if (p.clk) prims.push(clkR(W / 2, y)); prims.push(pt(p, W / 2 - (p.clk ? 0.27 : 0.1), y, 'e')); });
   // Vertical names read bottom-to-top: top names end at the top edge, bottom names start at the bottom edge.
-  const vT = vertNames(Tp), vB = vertNames(Bp);
+  const vT = vertNames(Tp, ps), vB = vertNames(Bp, ps);
   Tp.forEach((p, i) => { const x = -off(Tp.length, i); ports[p.n] = { x, y: H / 2, dir: 't' }; prims.push(vT ? { ...pt(p, x, H / 2 - 0.08, 'e'), rot: 90 } : pt(p, x, H / 2 - 0.08, 'n')); });
   Bp.forEach((p, i) => { const x = -off(Bp.length, i); ports[p.n] = { x, y: -H / 2, dir: 'b' }; prims.push(vB ? { ...pt(p, x, -H / 2 + 0.08, 'w'), rot: 90 } : pt(p, x, -H / 2 + 0.08, 's')); });
-  prims.push(lbl(0, 0, 'c', 'n'));
+  const fit = labelFit(it, W, H);   // the name: shrunk or wrapped to fit a fixed size
+  prims.push({ ...lbl(0, 0, 'c', fit.sz), ...(fit.lines ? { lines: fit.lines } : {}) });
   return { prims, ports, box: [-W / 2, -H / 2, W / 2, H / 2], W, H };
 }
 const shapeOf = it => it._sh || (it._sh = buildShape(it));
@@ -575,7 +631,7 @@ function parseStmt(tk) {
       for (let s of t.v.split(',')) {
         s = s.trim(); if (!s) continue;
         if (s === 'stack') { o.stack = true; continue; }
-        if (/^rot\s*=|^(mirror|flip|front|back)$|^(edge|fill|opacity)\s*=/.test(s)) { fwd.push(s); continue; }   // orientation, colour and layer belong to each element
+        if (/^rot\s*=|^(mirror|flip|front|back)$|^(edge|fill|opacity|font|ports)\s*=/.test(s)) { fwd.push(s); continue; }   // orientation, colour and layer belong to each element
         const m = /^(dir|pitch)\s*=\s*(.+)$/.exec(s);
         if (!m) throw Error(`unknown array option "${s}" (stack, dir=down|up|right|left, pitch=N, rot=90, mirror, front, back, edge=, fill=, opacity=)`);
         if (m[1] === 'dir') { o.dir = m[2].trim(); if (!['down', 'up', 'right', 'left'].includes(o.dir)) throw Error('dir is down, up, right or left'); }
@@ -645,7 +701,13 @@ function parseStmt(tk) {
           else if (s === 'front' || s === 'back') { it.front = s === 'front'; it.back = s === 'back'; }   // layer (see LAYER)
           else if (/^(edge|fill)\s*=/.test(s)) { const [k, v] = s.split('=').map(x => x.trim()); it[k] = hexColor(v); }
           else if (/^opacity\s*=/.test(s)) it.opacity = pct(s.split('=')[1]);
-          else throw Error(`unknown part option "${s}" (rot=90|180|270, mirror, front, back, edge=#rrggbb, fill=#rrggbb, opacity=0..100)`);
+          else if (/^(font|ports)\s*=/.test(s)) {   // block text sizes: font= the name, ports= the port names
+            const [k, v] = s.split('=').map(x => x.trim()), z = FONT_OF[v];
+            if (kw !== 'block') throw Error(`${k}= is for blocks`);
+            if (!z) throw Error(`${k} is small, footnote, script or tiny`);
+            it[k] = z;
+          }
+          else throw Error(`unknown part option "${s}" (rot=90|180|270, mirror, front, back, edge=#rrggbb, fill=#rrggbb, opacity=0..100; blocks also font=, ports=)`);
         }
         continue;
       }
@@ -1095,8 +1157,10 @@ function lint(model, routes) {
     }
   }
   for (const it of parts) if (it.type === 'block' && it.w) {
-    const n = blockNeed(it);
-    if (it.w < n.w - 1e-6 || it.h < n.h - 1e-6) W.push({ line: it.line, msg: `${it.id} is too small for its port names and label: use at least size ${fmt(Math.max(it.w, n.w))}x${fmt(Math.max(it.h, n.h))}, or remove size to auto-fit` });
+    // A fixed size must fit the ports; the name shrinks or wraps to fit, and is flagged only if it still can't.
+    const n = blockNeed(it, true);
+    if (it.w < n.w - 1e-6 || it.h < n.h - 1e-6) W.push({ line: it.line, msg: `${it.id} is too small for its port names: use at least size ${fmt(Math.max(it.w, n.w))}x${fmt(Math.max(it.h, n.h))}, set ports=tiny, or remove size to auto-fit` });
+    else if (labelFit(it, it.w, it.h).over) W.push({ line: it.line, msg: `the name of ${it.id} doesn't fit${it.font ? ` at font=${FONT_NAME[it.font]}` : ', even at tiny size on two lines'}: make it larger, shorten the name${it.font ? ', or drop font=' : ''}, or remove size to auto-fit` });
   }
   for (const r of routes.wires) if (r.lab && r.lab.score >= 20)
     W.push({ line: r.w.line, msg: `no clear spot for net label "${r.w.label}": give the wire a longer straight run, or try [label=start|mid|end]` });
@@ -1244,7 +1308,10 @@ function primTikz(p, labelTex, st) {
     return `\\draw[${closed ? 'dtz part' : 'dtz line'}${partStyle(st, closed)}] ${s};`;
   }
   if (p.circle) return `\\draw[dtz part${partStyle(st, true)}] ${P2(p.circle[0], p.circle[1])} circle[radius=${fmt(p.circle[2])}];`;
-  const style = p.sz === 'n' ? 'dtz lbl' : 'dtz txt', a = (p.a === 'c' ? '' : `, anchor=${ANCH[p.a]}`) + (p.rot ? `, rotate=${p.rot}` : '');
+  // \small and \scriptsize have their own styles; footnote and tiny override the font.
+  const style = p.sz === 'n' ? 'dtz lbl' : p.sz === 's' || !FONT[p.sz] ? 'dtz txt' : `dtz lbl, font=${FONT[p.sz].tex}`;
+  const a = (p.a === 'c' ? '' : `, anchor=${ANCH[p.a]}`) + (p.rot ? `, rotate=${p.rot}` : '');
+  if (p.label && p.lines) return `\\node[${style}, align=center${a}] at ${P2(p.at[0], p.at[1])} {${p.lines.map(texEsc).join(' \\\\ ')}};`;
   if (p.label) return `\\node[${style}${a}] at ${P2(p.at[0], p.at[1])} {${labelTex}};`;
   const t = p.bar ? `$\\overline{\\mbox{${texEsc(p.text)}}}$` : texEsc(p.text);
   return `\\node[${style}${a}] at ${P2(p.at[0], p.at[1])} {${t}};`;
@@ -1341,7 +1408,7 @@ function svgText(s, x, y, a, sz, extra = '', fill = PAINT.fg) {
   const ta = a.includes('w') ? 'start' : a.includes('e') ? 'end' : 'middle';
   const db = a.includes('n') ? 'hanging' : a.includes('s') ? 'auto' : 'central';
   const dy = a.includes('s') ? -1.5 : a.includes('n') ? 1 : 0;
-  const fs = sz === 'n' ? 12 : 9.5;
+  const fs = (FONT[sz] || FONT.s).px;
   return `<text x="${fmt(x)}" y="${fmt(y + dy)}" text-anchor="${ta}" dominant-baseline="${db}" font-size="${fs}" font-family="Latin Modern Roman, CMU Serif, Cambria, Georgia, serif" fill="${fill}" ${extra}>${escH(disp(s))}</text>`;
 }
 function primsSVG(prims, label, st = {}) {
@@ -1355,6 +1422,8 @@ function primsSVG(prims, label, st = {}) {
     } else if (p.circle) o += `<circle cx="${fmt(p.circle[0] * S)}" cy="${fmt(-p.circle[1] * S)}" r="${fmt(p.circle[2] * S)}" fill="${fill}"${fo} stroke="${edge}" stroke-width="1.4"/>`;
     else {
       const s = p.label ? label : p.text;
+      // A name wrapped onto two lines: one text per line, centred on the label's spot.
+      if (p.label && p.lines) { const lh = FONT[p.sz].lh * S; p.lines.forEach((ln, i) => { o += svgText(ln, p.at[0] * S, -p.at[1] * S + (i - (p.lines.length - 1) / 2) * lh, p.a, p.sz); }); continue; }
       if (s) o += svgText(s, p.at[0] * S, -p.at[1] * S, p.a, p.sz, (p.rot ? `transform="rotate(${-p.rot} ${fmt(p.at[0] * S)} ${fmt(-p.at[1] * S)})"` : '') + (p.bar ? ' text-decoration="overline"' : ''));
     }
   }
@@ -1589,8 +1658,15 @@ function replaceSize(l, w, h) {
   if (!done) code = code.replace(/\s*$/, '') + ' ' + s;
   return code + com;
 }
+// Drop a block's size so it grows to fit its name and ports again.
+function removeSize(l) {
+  let [code, com] = codeAndComment(l);
+  const parts = code.split(/("(?:[^"\\]|\\.)*")/);
+  for (let k = 0; k < parts.length; k += 2) parts[k] = parts[k].replace(/\s*\bsize\s+\d*\.?\d+x\d*\.?\d+/, '');
+  return parts.join('') + com;
+}
 // Smallest block that still fits its ports at the 0.5 pitch.
-function minBlock(it) { return blockNeed(it); }
+function minBlock(it) { return blockNeed(it, true); }   // the name shrinks to fit, so only the ports set the minimum
 // Shift segment i of an orthogonal polyline to coordinate v (sideways).
 // A segment touching a port gets a 0.25 stub first, so the wire still leaves
 // the port straight and then jogs. Duplicate and collinear points are dropped,
@@ -2003,11 +2079,41 @@ function renderRegionProps(box, it) {
   if ($('#pRLayer') && document.activeElement !== $('#pRLayer')) $('#pRLayer').value = cur.layer || 'back';
   box.hidden = false;
 }
+// Block text: the name's size (auto = shrink to fit a fixed size, else \small), the port names'
+// size, and Fit to name (drop size so the block grows around its name again).
+function blockTextRows(it) {
+  const opts = (cur, list) => list.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${t}</option>`).join('');
+  const fit = it.w != null ? labelFit(it, it.w, it.h) : null;
+  const now = fit ? `now ${FONT_NAME[fit.sz]}${fit.lines ? ', 2 lines' : ''}${fit.over ? ', too big' : ''}` : 'block fits the name';
+  return `<div class="r"><label>Name</label><select id="pFont">${opts(it.font ? FONT_NAME[it.font] : 'auto', [['auto', 'auto'], ['small', 'small'], ['footnote', 'footnote'], ['script', 'script'], ['tiny', 'tiny']])}</select><span class="n" id="pFontT">${now}</span></div>` +
+    `<div class="r"><label>Ports</label><select id="pPorts">${opts(it.ports ? FONT_NAME[it.ports] : 'script', [['footnote', 'footnote'], ['script', 'script'], ['tiny', 'tiny']])}</select>` +
+    (it.w != null ? `<button id="pFitName" title="Remove size so the block grows to fit its name">Fit to name</button>` : '') + `</div>`;
+}
+function wireBlockTextRows(it) {
+  const setOpt = (k, v) => { patchLine(it.line, l => setPartOpts(l, os => [...os.filter(s => !new RegExp(`^${k}\\s*=`).test(s)), ...(v ? [`${k}=${v}`] : [])])); commitNow(); propsFor = null; renderSVG(); };
+  $('#pFont').onchange = e => setOpt('font', e.target.value === 'auto' ? null : e.target.value);
+  $('#pPorts').onchange = e => setOpt('ports', e.target.value === 'script' ? null : e.target.value);
+  if ($('#pFitName')) $('#pFitName').onclick = () => { patchLine(it.line, removeSize); commitNow(); propsFor = null; renderSVG(); };
+}
+// The Style strip in the sidebar: its title names the selection; folding keeps just the title.
 function renderProps() {
+  renderPropsBody();
+  const t = $('#props .t');
+  $('#styleWhat').textContent = t ? '· ' + t.textContent : '';
+}
+$('#styleBar').onclick = () => {
+  const folded = $('#style').classList.toggle('folded');
+  try { localStorage.setItem('digitikz.styleFolded', folded ? '1' : ''); } catch (e) {}
+};
+try { if (localStorage.getItem('digitikz.styleFolded')) $('#style').classList.add('folded'); } catch (e) {}
+function renderPropsBody() {
   const box = $('#props'), it = itemAt(selLine);
   if (it && it.kind === 'region') { renderRegionProps(box, it); return; }
   const kind = it && (it.kind === 'part' ? 'part' : it.kind === 'wire' ? 'wire' : null);
-  if (!kind) { box.hidden = true; propsFor = null; return; }
+  if (!kind) {
+    if (propsFor !== 'none') { propsFor = 'none'; box.innerHTML = '<div class="empty">Select a part, wire or region to change its colours and layer.</div>'; }
+    return;
+  }
   const key = `${kind}:${selLine}`;
   const op = kind === 'part' ? it.opacity : it.opts.opacity;
   if (propsFor !== key) {
@@ -2019,7 +2125,9 @@ function renderProps() {
       `<div class="r"><label>Opacity</label><input type="range" id="pOp" min="0" max="100" step="5" value="${op != null ? op : 100}"><span class="v" id="pOpV"></span></div>` +
       `<div class="r"><span class="n">${kind === 'part' ? 'opacity applies to the fill (glass look)' : 'opacity applies to the line'}</span></div>` +
       `<div class="r"><label>Layer</label><select id="pLayer">${['back', 'normal', 'front'].map(v => `<option value="${v}"${v === layerName(it) ? ' selected' : ''}>${v}</option>`).join('')}</select><span class="n" id="pLayerT"></span></div>` +
-      `<div class="r"><button id="pReset">Reset colours</button></div>`;
+      `<div class="r"><button id="pReset">Reset colours</button></div>` +
+      (it.type === 'block' && !it.arr ? blockTextRows(it) : '');
+    if (it.type === 'block' && !it.arr) wireBlockTextRows(it);
     const set = (k, v) => {
       if (kind === 'part') patchLine(it.line, l => setPartOpts(l, os => [...os.filter(s => !new RegExp(`^${k}\\s*=`).test(s)), ...(v != null ? [`${k}=${v}`] : [])]));
       else patchLine(it.line, l => editWire(l, W => { const re = k === 'color' ? /^(color|colour)\s*=/ : new RegExp(`^${k}\\s*=`); W.opts = W.opts.filter(s => !re.test(s)); if (v != null) W.opts.push(`${k}=${v}`); }));
@@ -2043,6 +2151,7 @@ function renderProps() {
   // Refresh the small read-outs (never the control being dragged).
   const cur = itemAt(selLine);
   if ($('#pLayerT')) $('#pLayerT').textContent = { back: kind === 'part' ? 'under all wires' : 'under all parts', normal: kind === 'part' ? 'wires drawn over it' : 'over normal parts', front: kind === 'part' ? 'over normal wires' : 'over everything' }[layerName(cur)];
+  if ($('#pFontT') && cur.type === 'block') { const f = cur.w != null ? labelFit(cur, cur.w, cur.h) : null; $('#pFontT').textContent = f ? `now ${FONT_NAME[f.sz]}${f.lines ? ', 2 lines' : ''}${f.over ? ', too big' : ''}` : 'block fits the name'; if (!!$('#pFitName') !== (cur.w != null)) propsFor = null; }
   if ($('#pLayer') && document.activeElement !== $('#pLayer')) $('#pLayer').value = layerName(cur);
   if ($('#pOpV')) $('#pOpV').textContent = (kind === 'part' ? cur.opacity : cur.opts.opacity) ?? 100;
   if ($('#pEdgeT')) $('#pEdgeT').textContent = cur.edge ? cur.edge : 'default';
