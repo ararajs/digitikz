@@ -63,6 +63,14 @@
   #errs .w{color:#b45309}
   #hl .ln.warn{background:var(--warn)}
   #out{flex:1 1 45%;min-height:60px;margin:0;padding:8px 10px;font:12px/18px ui-monospace,Consolas,monospace;white-space:pre;overflow:auto;border:0;resize:none;outline:none;background:var(--out);color:var(--outink)}
+  #bName{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+  #bName.none{color:var(--mute);font-weight:400;font-style:italic}
+  #nameDlg{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:16px 18px;width:min(360px,90vw);box-shadow:0 10px 40px rgba(0,0,0,.25)}
+  #nameDlg::backdrop{background:rgba(0,0,0,.35)}
+  #nameDlg label{display:block;font-weight:600;margin-bottom:8px}
+  #nameDlg input{width:100%;box-sizing:border-box;background:var(--canvas);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:7px 9px;font:inherit}
+  #nameDlg .n{color:var(--mute);font-size:12px;margin:6px 0 12px;min-height:16px;overflow-wrap:anywhere}
+  #nameDlg .b{display:flex;justify-content:flex-end;gap:8px}
   #help{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:9}
   #help[hidden]{display:none}
   #stress{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:9}
@@ -121,6 +129,7 @@
 <body>
 <header>
   <h1>Digi<span>TikZ</span></h1>
+  <button id="bName" title="The name used for saved files. Click to change it"></button>
   <button id="bNew" title="Clear the diagram">New</button>
   <button id="bOpen" title="Open a .dtz file">Open…</button>
   <button id="bSave" title="Save the source as a .dtz file">Save .dtz</button>
@@ -135,6 +144,12 @@
   <button id="bTheme" title="Switch the editor between light and dark">Dark mode</button>
   <button id="bHelp">Syntax &amp; shortcuts</button>
   <input type="file" id="fileIn" accept=".dtz,.txt" hidden>
+  <dialog id="nameDlg"><form method="dialog">
+    <label for="nameIn">Name this diagram</label>
+    <input type="text" id="nameIn" autocomplete="off" spellcheck="false" maxlength="100" placeholder="e.g. soc_power">
+    <div class="n" id="nameHint"></div>
+    <div class="b"><button type="button" id="nameNo">Cancel</button><button type="submit" id="nameOk">Save</button></div>
+  </form></dialog>
 </header>
 <main>
   <aside id="palette"></aside>
@@ -248,6 +263,7 @@ dot (3,1)</pre>
     <tr><td>Del / Backspace</td><td>delete the selection (and wires attached to a part)</td></tr>
     <tr><td>Arrow keys</td><td>nudge the selection, or the whole group</td></tr>
     <tr><td>R / Shift+R, M</td><td>rotate the selected part 90° counter-clockwise / clockwise, mirror it (writes <code>[rot=90]</code>, <code>[mirror]</code>)</td></tr>
+    <tr><td>Ctrl+S</td><td>save as <code>&lt;name&gt;.dtz</code>. The name sits next to the logo: click it to change it. Opening a file takes its name, and the SVG and LaTeX downloads use it too</td></tr>
     <tr><td>Ctrl+Z / Ctrl+Y</td><td>undo / redo</td></tr>
     <tr><td>Wheel, Space+drag or middle-button drag</td><td>zoom, pan · <b>F</b> fits the view</td></tr>
   </table>
@@ -1915,7 +1931,40 @@ document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click',
   tab = b.dataset.tab; document.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x === b)); renderOut();
 }));
 $('#bCopy').onclick = () => { navigator.clipboard.writeText($('#out').value).then(() => flash('#bCopy', 'Copied')); };
-$('#bDl').onclick = () => download(tab === 'sty' ? 'digitikz.sty' : tab === 'tex' ? 'diagram.tex' : 'diagram_tikz.tex', $('#out').value);
+// digitikz.sty keeps its name, since \usepackage{digitikz} looks for it.
+$('#bDl').onclick = () => tab === 'sty' ? download('digitikz.sty', $('#out').value) : saveAs('tex', () => $('#out').value);
+/* ---------- the diagram's name ----------
+   Remembered in the browser, used as <name>.dtz / .svg / .tex, taken from a file when one
+   is opened, and asked for the first time something is saved without one. */
+let docName = ''; try { docName = localStorage.getItem('digitikz.name') || ''; } catch (e) {}
+// A usable file name: no characters Windows, macOS or Linux refuse, and no extension of ours.
+const cleanName = s => String(s).trim().replace(/\.(dtz|svg|tex|txt)$/i, '').replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_').replace(/^[.\s]+|[.\s]+$/g, '').slice(0, 100);
+function setName(n) {
+  docName = cleanName(n);
+  try { docName ? localStorage.setItem('digitikz.name', docName) : localStorage.removeItem('digitikz.name'); } catch (e) {}
+  $('#bName').textContent = docName || 'Untitled'; $('#bName').classList.toggle('none', !docName);
+}
+function askName(ext) {                                    // resolves to the name, or null if cancelled
+  const d = $('#nameDlg'), i = $('#nameIn');
+  if (d.open) return Promise.resolve(null);
+  const show = () => { const n = cleanName(i.value); $('#nameOk').disabled = !n; $('#nameHint').textContent = !n ? 'Used for the .dtz, .svg and .tex files' : ext ? `Saves ${n}.${ext}` : `Files will be ${n}.dtz, ${n}.svg and ${n}.tex`; };
+  i.value = docName; $('#nameOk').textContent = ext ? 'Save' : 'OK'; i.oninput = show; show();
+  return new Promise(done => {
+    // Answered by the button itself; the close event only covers Esc, and may arrive late,
+    // after the dialog has been opened again, when it must be ignored.
+    const end = v => { d.close(); done(v); };
+    $('#nameNo').onclick = () => end(null);
+    d.querySelector('form').onsubmit = ev => { ev.preventDefault(); const n = cleanName(i.value); if (n) end(n); };
+    d.onclose = () => { if (!d.open) done(null); };
+    d.showModal(); i.select();
+  });
+}
+async function saveAs(ext, text, type) {
+  if (!docName) { const n = await askName(ext); if (!n) return; setName(n); }
+  download(`${docName}.${ext}`, text(), type);
+}
+$('#bName').onclick = async () => { const n = await askName(); if (n) setName(n); };
+setName(docName);
 function flash(sel, t) { const b = $(sel), o = b.textContent; b.textContent = t; setTimeout(() => b.textContent = o, 900); }
 function download(name, text, type = 'text/plain') {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -2524,6 +2573,7 @@ function fit() {
   view.tx = W / 2 - (x1 + x2) / 2 * S * view.z; view.ty = Hh / 2 + (y1 + y2) / 2 * S * view.z; applyView();
 }
 window.addEventListener('keydown', ev => {
+  if ($('#nameDlg').open) { if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's') ev.preventDefault(); return; }   // keys belong to the dialog
   const inEd = document.activeElement === ed;
   const mod = ev.ctrlKey || ev.metaKey;
   if (mod && ev.key.toLowerCase() === 'z' && !ev.shiftKey) { ev.preventDefault(); commitNow(); undo(); return; }
@@ -2609,10 +2659,10 @@ $('#bHelp').onclick = () => $('#help').hidden = false;
 $('#help').addEventListener('click', ev => { if (ev.target.id === 'help') $('#help').hidden = true; });
 
 /* ---------- file buttons ---------- */
-$('#bNew').onclick = () => { if (!src.trim() || confirm('Clear the diagram? (Ctrl+Z brings it back)')) { selLine = -1; setSrc(''); } };
-$('#bSave').onclick = () => download('diagram.dtz', src);
+$('#bNew').onclick = () => { if (!src.trim() || confirm('Clear the diagram? (Ctrl+Z brings it back)')) { selLine = -1; setSrc(''); setName(''); } };
+$('#bSave').onclick = () => saveAs('dtz', () => src);
 $('#bOpen').onclick = () => $('#fileIn').click();
-$('#fileIn').onchange = async ev => { const f = ev.target.files[0]; if (!f) return; selLine = -1; setSrc((await f.text()).replace(/\r\n/g, '\n'), { keepCaret: false }); fit(); ev.target.value = ''; };
+$('#fileIn').onchange = async ev => { const f = ev.target.files[0]; if (!f) return; selLine = -1; setSrc((await f.text()).replace(/\r\n/g, '\n'), { keepCaret: false }); setName(f.name); fit(); ev.target.value = ''; };
 $('#bFit').onclick = fit;
 // SVG of the drawing in the export theme (independent of the editor's own theme).
 function exportSVGString(theme = $('#expTheme').value) {
@@ -2624,7 +2674,7 @@ function exportSVGString(theme = $('#expTheme').value) {
   g.querySelectorAll('[stroke="transparent"],[fill="transparent"],.seg').forEach(n => n.remove());
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bb.x - pad} ${bb.y - pad} ${bb.width + 2 * pad} ${bb.height + 2 * pad}" width="${bb.width + 2 * pad}" height="${bb.height + 2 * pad}"><defs><style>${Object.keys(FONT_DATA).filter(k => o.includes(`"dtz-${k},`)).map(fontFace).join('')}</style>${$('#arr').outerHTML}</defs><rect x="${bb.x - pad}" y="${bb.y - pad}" width="${bb.width + 2 * pad}" height="${bb.height + 2 * pad}" fill="${THEMES[theme].bg}"/>${g.innerHTML}</svg>`;
 }
-$('#bSvg').onclick = () => download(`diagram-${$('#expTheme').value}.svg`, exportSVGString(), 'image/svg+xml');
+$('#bSvg').onclick = () => saveAs('svg', () => exportSVGString(), 'image/svg+xml');
 $('#expTheme').onchange = () => { try { localStorage.setItem('digitikz.export', $('#expTheme').value); } catch (e) {} renderOut(); };
 try { const e = localStorage.getItem('digitikz.export'); if (e) $('#expTheme').value = e; } catch (e) {}
 function applyTheme() {
