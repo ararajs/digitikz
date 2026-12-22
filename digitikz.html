@@ -88,6 +88,7 @@
   .rsz{fill:var(--canvas);stroke:var(--acc);stroke-width:1.5;cursor:nwse-resize}
   .rsz:hover{fill:var(--acc)}
   .gbox{fill:var(--acc);fill-opacity:.05;stroke:var(--acc);stroke-width:1;stroke-dasharray:5 3;pointer-events:none}
+  #hov{fill:none;stroke:var(--acc);stroke-width:1.2;stroke-opacity:.55;pointer-events:none}
   #cv.canpan,#cv.canpan *{cursor:grab!important}
   .wend{fill:var(--canvas);stroke:var(--acc);stroke-width:1.5;cursor:move}
   .wend:hover{fill:var(--acc)}
@@ -1819,7 +1820,7 @@ function renderSVG() {
     if (!srcDone || r.w.fromRange || r.w.multiSrc) { ov += h(r.pts[0], 0); srcDone = true; }   // range elements each have their own driver
     ov += h(r.pts[r.pts.length - 1], 1);
   });
-  $('#overlay').innerHTML = ov + '<polyline id="draft" pointer-events="none" fill="none" stroke="#2563eb" stroke-width="1.2" stroke-dasharray="4 3" points=""/><rect id="marq" class="gbox" width="0" height="0"/>';
+  $('#overlay').innerHTML = ov + '<polyline id="draft" pointer-events="none" fill="none" stroke="#2563eb" stroke-width="1.2" stroke-dasharray="4 3" points=""/><rect id="marq" class="gbox" width="0" height="0"/><rect id="hov" width="0" height="0" rx="3"/>';
 }
 
 /* =====================================================================
@@ -2253,6 +2254,34 @@ const cv = $('#cv'), world = $('#world');
 let view = { tx: 200, ty: 300, z: 1 }, drag = null;
 const applyView = () => world.setAttribute('transform', `translate(${view.tx},${view.ty}) scale(${view.z})`);
 function toWorld(ev) { const r = cv.getBoundingClientRect(); return { x: (ev.clientX - r.left - view.tx) / view.z / S, y: -(ev.clientY - r.top - view.ty) / view.z / S }; }
+// What the mouse is pointing at. Drawing order alone would give a click to whatever was drawn
+// last, even a big region around the thing you mean. So: a wire that is on top of the parts wins;
+// otherwise the smallest part, note or dot; and a region only when nothing else is there
+// (the smallest one, when they are nested).
+function pick(ev) {
+  const hits = [], seen = new Set();
+  for (const el of document.elementsFromPoint(ev.clientX, ev.clientY)) {
+    const g = el.closest && el.closest('#content [data-line]'); if (!g || seen.has(g)) continue;
+    seen.add(g);
+    const it = itemAt(+g.dataset.line), r = g.getBoundingClientRect();
+    if (it) hits.push({ g, el, it, line: it.line, area: it.kind === 'region' ? (it.x2 - it.x1) * (it.y2 - it.y1) : r.width * r.height });
+  }
+  const small = L => L.reduce((a, b) => b.area < a.area - 1e-6 ? b : a), things = hits.filter(h => h.it.kind !== 'region');
+  if (!hits.length) return null;
+  if (!things.length) return small(hits);
+  return things[0].it.kind === 'wire' ? things[0] : small(things.filter(h => h.it.kind !== 'wire'));
+}
+// A faint outline around what a click would pick.
+let hovLine = -1;
+function showHover(ev) {
+  const m = $('#hov'); if (!m) return;
+  const on = ev && !drag && ev.target.closest && ev.target.closest('#cv') && !ev.target.closest('#overlay'), h = on ? pick(ev) : null;
+  const b = h && h.it.kind !== 'wire' && !isSel(h.line) ? lineBox(h.line) : null, p = 0.08;
+  if ((b ? h.line : -1) === hovLine && m.hasAttribute('data-on') === !!b) return;
+  hovLine = b ? h.line : -1; m.toggleAttribute('data-on', !!b);
+  for (const [k, v] of b ? [['x', (b[0] - p) * S], ['y', -(b[3] + p) * S], ['width', (b[2] - b[0] + 2 * p) * S], ['height', (b[3] - b[1] + 2 * p) * S]] : [['width', 0], ['height', 0]]) m.setAttribute(k, fmt(v));
+}
+cv.addEventListener('mouseleave', () => showHover(null));
 cv.addEventListener('mousedown', ev => {
   if (ev.button === 1 || (ev.button === 0 && spaceHeld)) {
     cv.focus(); drag = { mode: 'pan', sx: ev.clientX - view.tx, sy: ev.clientY - view.ty }; cv.classList.add('panning'); ev.preventDefault(); return;
@@ -2267,7 +2296,7 @@ cv.addEventListener('mousedown', ev => {
     drag = { mode: 'gsize', g, ax: c.includes('w') ? x2 : x1, ay: c.includes('n') ? y1 : y2, hx, hy, ox: w.x - hx, oy: w.y - hy, clashes: groupClashes(), moved: false };
     ev.preventDefault(); return;
   }
-  const over = ev.target.closest('[data-line]'), overLine = over ? +over.dataset.line : -1;
+  const over = pick(ev), overLine = over ? over.line : -1;
   if (ev.shiftKey) { drag = { mode: 'marq', x0: w.x, y0: w.y, cx: ev.clientX, cy: ev.clientY, add: true, over: overLine, moved: false }; ev.preventDefault(); return; }
   if (group.size && over && (group.has(overLine) || groupTag.has(overLine))) {
     drag = { mode: 'gmove', g: groupStart(), x0: w.x, y0: w.y, over: overLine, val: '0,0', moved: false }; ev.preventDefault(); return;
@@ -2280,7 +2309,7 @@ cv.addEventListener('mousedown', ev => {
              fromRange: r.w.join && which === 1 ? false : !!(r.w.fromRange || r.w.multiSrc), j: routes.wires.filter(q => q.w.line === r.w.line).indexOf(r) };
     ev.preventDefault(); return;
   }
-  const sg = ev.target.closest('[data-seg]');
+  const onOverlay = !!ev.target.closest('#overlay'), sg = !onOverlay && over && over.it.kind === 'wire' ? over.el.closest('[data-seg]') : null;
   if (sg) {
     const [k, i] = sg.dataset.seg.split(':').map(Number), r = routes.wires[k], P = r.w.ends[0];
     selLine = r.w.line;
@@ -2313,9 +2342,8 @@ cv.addEventListener('mousedown', ev => {
   }
   const port = ev.target.closest('[data-port]');
   if (port) { drag = { mode: 'wire', from: port.dataset.port, x0: +port.getAttribute('cx'), y0: +port.getAttribute('cy') }; ev.preventDefault(); return; }
-  const g = ev.target.closest('[data-line]');
-  if (g) {
-    const it = itemAt(+g.dataset.line); selLine = it.line; renderSVG(); renderHL();
+  if (over) {
+    const it = over.it; selLine = it.line; renderSVG(); renderHL();
     if (it.kind === 'part' || it.kind === 'text' || it.kind === 'dot') drag = { mode: 'move', it, ox: w.x - it.x, oy: w.y - it.y, line: it.line, moved: false };
     else if (it.kind === 'region') drag = { mode: 'region', it, ox: w.x - it.x1, oy: w.y - it.y1, line: it.line, moved: false };
     ev.preventDefault(); return;
@@ -2331,7 +2359,7 @@ window.addEventListener('keyup', ev => { if (ev.key === ' ') { spaceHeld = false
 window.addEventListener('blur', () => { spaceHeld = false; cv.classList.remove('canpan'); });
 window.addEventListener('mousemove', ev => {
   if (ev.target.closest && ev.target.closest('#cv')) { const w = toWorld(ev); $('#status').textContent = `(${fmt(snap(w.x))}, ${fmt(snap(w.y))})  zoom ${Math.round(view.z * 100)}%`; }
-  if (!drag) return;
+  if (!drag) { showHover(ev); return; }
   if (drag.mode === 'pan') { view.tx = ev.clientX - drag.sx; view.ty = ev.clientY - drag.sy; applyView(); return; }
   const w = toWorld(ev);
   if (drag.mode === 'marq') {
@@ -2471,8 +2499,8 @@ window.addEventListener('mouseup', ev => {
   } else if ((d.mode === 'move' || d.mode === 'region' || d.mode === 'rcorner' || d.mode === 'resize' || d.mode === 'trunk' || d.mode === 'reshape') && d.moved) commitNow();
 });
 cv.addEventListener('dblclick', ev => {
-  const g = ev.target.closest('[data-line]'); if (!g) return;
-  const it = itemAt(+g.dataset.line); if (!it) return;
+  const hit = pick(ev); if (!hit) return;
+  const it = hit.it;
   if (it.kind === 'part') { const s = prompt(`Label for ${it.id}`, labelOf(it)); if (s != null) { patchLine(it.line, l => replaceLabel(l, s, 2)); commitNow(); } }
   else if (it.kind === 'text' || it.kind === 'region' || it.kind === 'wire') { const s = prompt('Text', it.s ?? it.label ?? ''); if (s != null) { patchLine(it.line, l => replaceLabel(l, s, it.kind === 'wire' ? 99 : 1)); commitNow(); } }
 });
