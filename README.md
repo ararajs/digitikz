@@ -41,6 +41,13 @@ wire R[*].q -> Q[*]
 
 <img alt="4-bit mux and register slice" src="docs/bit-slice.svg" width="420">
 
+A bus can split into single wires, and single wires can join into a bus. Put the bit number on the single wire's end:
+
+```
+wire CPU.data -> FF0.d<0>, FF1.d<1>, U2.nib<7:4> [bus=8]
+wire R[*].q<*> -> CPU.status [bus=4]
+```
+
 ## Getting started
 
 Open `digitikz.html` in any browser. There's nothing to install, and your diagrams never leave your computer.

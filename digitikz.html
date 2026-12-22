@@ -208,6 +208,12 @@ wire a.y -> b.a [route=-|, dashed, red, ->]
 wire x.q -> y.d "net" [label=end]       % pin the net name to the start, mid or end segment
 wire FF0.q -> FF1.d, FF2.d, G0.a        % fanout: one driver, several loads (shared trunk + dots)
 wire FF0.q -> FF1.d [x=2.5]             % shift the vertical trunk to x=2.5 (y= for horizontal ones)</pre>
+  A bus can split into single wires, and single wires can join into a bus. Put the bit in <code>&lt; &gt;</code> on the single wire's port:
+<pre>wire CPU.data -> FF0.d&lt;0&gt;, FF1.d&lt;1&gt;, U2.nib&lt;7:4&gt; [bus=8]   % split: heavy trunk, a thin wire per bit, labelled [0], [1], [7:4]
+wire FF0.q&lt;0&gt;, FF1.q&lt;1&gt; -> CPU.data [bus=2]              % join: the same thing the other way round
+wire CPU.data -> R[*].d&lt;*&gt; [bus=8]                       % &lt;*&gt; gives each element the bit of its own index
+wire R[0:7].q&lt;15:8&gt; -> CPU.data [bus=16]                 % or deal out a range of bits, one per element</pre>
+  On the canvas, draw the wires as usual, select one and press <b>Split bus into bits</b> or <b>Join drivers into a bus</b> in the Style strip. The bit numbers can be changed there too, and wires you add later get the next bit.
   <code>route</code> can be <code>--</code>, <code>-|</code> or <code>|-</code>. Anything else in the brackets goes straight to TikZ (<code>dashed</code>, <code>red</code>, <code>-&gt;</code>, …). Single-port parts (<code>in</code>, <code>out</code>, <code>pad</code>, <code>vdd</code>, <code>gnd</code>) can be named without a port. A <code>pad</code> is a crossed box for a bond pad that can be an input, an output or both; its pin faces right, so add <code>[mirror]</code> for a pad on the right edge.
   <h4>Annotations</h4>
 <pre>region "clk_core domain" (2,-2) (10,3)
@@ -220,7 +226,7 @@ dot (3,1)</pre>
   <h4>Shortcuts</h4>
   <table>
     <tr><td>Drag part</td><td>move (snaps to 0.25)</td></tr>
-    <tr><td>Drag from a port to a port</td><td>add a wire; onto a net that already has a driver, it becomes a fanout branch</td></tr>
+    <tr><td>Drag from a port to a port</td><td>add a wire; onto a net that already has a driver, it becomes a fanout branch (or the next bit, if the bus is split or joined)</td></tr>
     <tr><td>Drag any segment of a wire</td><td>shift it sideways. The auto-routed middle writes <code>x=</code>/<code>y=</code> (fanout branches move together); any other segment turns the wire into a path through waypoints, with a short stub kept at each port</td></tr>
     <tr><td>Select a wire, drag an end handle onto a port</td><td>re-connect that end</td></tr>
     <tr><td>Select a block, drag its corner handle</td><td>resize it (writes <code>size WxH</code>, in steps of 0.5)</td></tr>
@@ -616,14 +622,33 @@ function splitWire(tk) {
     else if (t.t === 'str') label = t.v;
     else seq.push(t);
   }
-  const chain = [], dests = []; let need = true, list = false;
+  // srcs: the extra drivers of a join, wire A.q<0>, B.q<1> -> C.d
+  const chain = [], dests = [], srcs = []; let need = true, list = false, arrows = 0;
   for (const t of seq) {
-    if (t.t === 'arrow') { if (list) throw Error('fanout targets go last: wire A.q -> B.d, C.d'); if (need) throw Error('unexpected ->'); need = true; }
-    else if (t.t === 'comma') { if (need) throw Error('unexpected ,'); if (chain.length < 2) throw Error('a comma list comes after ->: wire A.q -> B.d, C.d'); list = true; need = true; }
-    else { if (!need) throw Error(`missing -> or , before ${t.v || 'point'}`); (list ? dests : chain).push(t.t === 'w' ? { ref: t.v } : { x: t.x, y: t.y }); need = false; }
+    if (t.t === 'arrow') { if (list) throw Error('fanout targets go last: wire A.q -> B.d, C.d'); if (need) throw Error('unexpected ->'); need = true; arrows++; }
+    else if (t.t === 'comma') {
+      if (need) throw Error('unexpected ,');
+      if (arrows && srcs.length) throw Error('wires joining into a bus go to one load: wire A.q<0>, B.q<1> -> C.d');
+      list = arrows > 0; need = true;
+    } else { if (!need) throw Error(`missing -> or , before ${t.v || 'point'}`); (list ? dests : !arrows && chain.length ? srcs : chain).push(t.t === 'w' ? { ref: t.v } : { x: t.x, y: t.y }); need = false; }
   }
   if (need && (chain.length || dests.length)) throw Error('wire ends with -> or ,');
-  return { chain, dests, opts, label };
+  return { chain, dests, srcs, opts, label };
+}
+// A bit on the end of a port, B.d<3> or B.d<7:4>: which bit(s) of the bus this wire is.
+function takeTap(p) {
+  if (!p.ref || !/[<>]/.test(p.ref)) return p;
+  const m = /^([^<>]+)<([^<>]+)>$/.exec(p.ref);
+  if (!m) throw Error(`can't read "${p.ref}": a bit goes last, like B.d<3> or B.d<7:4>`);
+  return { ref: m[1], tap: m[2] };
+}
+// The bit for each element of a range end: <*> takes the element's own index, <7:0> is
+// dealt out one by one when the sizes match, anything else applies to every element.
+function tapBits(p, refs) {
+  if (p.tap === '*') return refs.map(r => { if (r.idx == null) throw Error(`<*> numbers a range, like R[*].d<*>; give ${p.ref} a bit, like ${p.ref}<0>`); return String(r.idx); });
+  const m = /^(\d+):(\d+)$/.exec(p.tap || ''), n = refs.length;
+  if (m && n > 1 && Math.abs(m[1] - m[2]) + 1 === n) return refs.map((_, i) => String(+m[1] + (+m[2] >= +m[1] ? i : -i)));
+  return refs.map(() => p.tap || null);
 }
 // Array element label: {i} or [i] in the label becomes the index (or the bit range of a
 // stack); with neither, [index] goes on the end. "q_reg[i]" -> q_reg[0], q_reg[1], ...
@@ -636,9 +661,16 @@ function parseStmt(tk) {
     const opts = { extra: [] }, W = splitWire(tk);
     let label = W.label;
     for (const o of W.opts) parseOpts(o, opts);
-    const { chain, dests } = W;
+    const chain = W.chain.map(takeTap), dests = W.dests.map(takeTap), srcs = W.srcs.map(takeTap);
     if (chain.length < 2) throw Error('wire needs two ends: wire A.q -> B.d   (fanout: wire A.q -> B.d, C.d)');
-    const prefix = chain.slice(0, -1), targets = [chain[chain.length - 1], ...dests];
+    if (chain.slice(1, -1).some(p => p.tap)) throw Error('a bit like <3> goes on the first or last end of a wire');
+    const prefix = chain.slice(0, -1), last = chain[chain.length - 1], targets = [last, ...dests];
+    if ((chain[0].tap || srcs.length) && targets.some(d => d.tap)) throw Error('put the bit on one end only: wire A.q -> B.d<0>, C.d<1> splits a bus, wire A.q<0>, B.q<1> -> C.d joins one');
+    if (srcs.length) {
+      const all = [chain[0], ...srcs];
+      if (all.some(p => !p.tap)) throw Error('several drivers on one wire each need their bit: wire A.q<0>, B.q<1> -> C.d');
+      return all.map((s, b) => ({ kind: 'wire', pts: [s, ...chain.slice(1)], opts, label: b === 0 ? label : null, branch: 0, multiSrc: true }));
+    }
     return targets.map((d, b) => ({ kind: 'wire', pts: [...prefix, d], opts, label: b === 0 ? label : null, branch: b }));
   }
   if (kw === 'text') {
@@ -808,17 +840,25 @@ function parse(src) {
   for (const it of items) if (it.arr) arrays.set(it.arr.name, it.arr.n); else if (it.stack) arrays.set(it.id, -1);   // negative = stacked symbol
   const all = [];
   for (const it of items) {
-    if (it.kind !== 'wire' || !it.pts.some(p => p.ref && p.ref.includes('['))) { all.push(it); continue; }
+    if (it.kind !== 'wire' || !it.pts.some(p => p.tap || (p.ref && p.ref.includes('[')))) { all.push(it); continue; }
     try {
       if (it.pts.slice(1, -1).some(p => p.ref && p.ref.includes('['))) throw Error('ranges go on the first or last end of a wire');
-      const S_ = expandRef(it.pts[0], arrays, ids), D_ = expandRef(it.pts[it.pts.length - 1], arrays, ids);
-      if (S_.length > 1 && S_.length !== D_.length) throw Error(`range sizes differ: ${S_.length} drivers but ${D_.length} loads`);
-      D_.forEach((d, j) => all.push({ ...it, pts: [S_.length > 1 ? S_[j] : S_[0], ...it.pts.slice(1, -1), d], label: j === 0 ? it.label : null, fromRange: true }));
+      const p0 = it.pts[0], p1 = it.pts[it.pts.length - 1], S_ = expandRef(p0, arrays, ids), D_ = expandRef(p1, arrays, ids);
+      const join = p0.tap && S_.length > 1 && D_.length === 1;          // many drivers, one bus
+      if (S_.length > 1 && S_.length !== D_.length && !join) throw Error(`range sizes differ: ${S_.length} drivers but ${D_.length} loads${D_.length === 1 ? `. To join them into one bus, give each its bit: ${p0.ref}<*>` : ''}`);
+      const bits = p0.tap ? tapBits(p0, S_) : tapBits(p1, D_), one = p0.tap && S_.length === 1;
+      (join ? S_ : D_).forEach((_, j) => all.push({ ...it, pts: [S_.length > 1 ? S_[j] : S_[0], ...it.pts.slice(1, -1), D_[join ? 0 : j]], label: j === 0 ? it.label : null,
+        tap: bits[one ? 0 : j], fromRange: it.pts.some(p => p.ref && p.ref.includes('[')) }));
     } catch (e) { errors.push({ line: it.line, msg: e.message }); }
   }
   for (const w of all) if (w.kind === 'wire') {
     try { w.ends = w.pts.map(p => resolveEnd(p, ids)); } catch (e) { errors.push({ line: w.line, msg: e.message }); w.bad = true; }
   }
+  // Bits on wires from different drivers into one port: they join into that port's bus.
+  // Any other bit is picked off the driver's bus.
+  const into = new Map();
+  for (const w of all) if (w.tap && w.ends) { const k = w.ends[w.ends.length - 1].key; if (k) { if (!into.has(k)) into.set(k, new Set()); into.get(k).add(w.ends[0].key || 'line' + w.line); } }
+  for (const w of all) if (w.tap && w.ends) { const k = w.ends[w.ends.length - 1].key; w.join = !!w.multiSrc || (!!k && into.get(k).size > 1); }
   errors.sort((a, b) => a.line - b.line);
   return { items: all, errors, ids, arrays };
 }
@@ -838,7 +878,7 @@ function expandRef(p, arrays, ids) {
       const [a, b = a] = pr[3].split(':').map(Number);
       idx = []; for (let i = a; a <= b ? i <= b : i >= b; i += a <= b ? 1 : -1) idx.push(i);
     }
-    return idx.map(i => ({ ref: `${pr[1]}.${pr[2]}${i}` }));
+    return idx.map(i => ({ ref: `${pr[1]}.${pr[2]}${i}`, idx: i }));
   }
   const m = /^([A-Za-z_]\w*)\[(\*|\d+(?::\d+)?)\](\.\w+)?$/.exec(p.ref);
   if (!m) throw Error(`can't read "${p.ref}": use NAME[*].port, NAME[0:3].port or NAME[2].port`);
@@ -852,7 +892,7 @@ function expandRef(p, arrays, ids) {
     if (a >= n || b >= n) throw Error(`${m[1]} has ${n} elements (0 to ${n - 1})`);
     idx = []; for (let i = a; a <= b ? i <= b : i >= b; i += a <= b ? 1 : -1) idx.push(i);
   }
-  return idx.map(i => ({ ref: m[1] + i + (m[3] || '') }));
+  return idx.map(i => ({ ref: m[1] + i + (m[3] || ''), idx: i }));
 }
 
 /* =====================================================================
@@ -906,6 +946,73 @@ function seg(P, Q, route, dx, o = {}) {
   const d = o.y != null ? o.y - P.y : snap((Q.y - P.y) / 2) || (Q.y - P.y) / 2;
   return { pts: [[P.x, P.y + d], [Q.x, P.y + d], [Q.x, Q.y]], tk: ` -- ++(0,${fmt(d)}) -| ${rq}`, trunk: { i: 0, axis: 'y' } };
 }
+/* ---------- splitting and joining buses ----------
+   A wire with a bit (w.tap) is a heavy bus part, shared with its siblings, and a
+   part of its own that is thin for one bit and heavy for several (<7:4>). They
+   meet in a 45° bus entry. A split starts at the driver, a join ends at the load. */
+const lastEnd = w => w.ends[w.ends.length - 1];
+const netOf = w => w.join ? 'join:' + (lastEnd(w).key || w.line) : w.ends[0].key || 'line' + w.line;
+const sameNet = (a, b) => netOf(a) === netOf(b) || (!!a.ends[0].key && a.ends[0].key === b.ends[0].key);
+const dist2 = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+const pathLen = pts => pts.reduce((t, p, i) => i ? t + dist2(pts[i - 1], p) : 0, 0);
+function cleanPath(pts) {
+  const A = [];
+  for (const p of pts) {
+    if (A.length && dist2(A[A.length - 1], p) < 1e-6) continue;
+    if (A.length > 1) { const a = A[A.length - 2], b = A[A.length - 1]; if (Math.abs((b[0] - a[0]) * (p[1] - b[1]) - (b[1] - a[1]) * (p[0] - b[0])) < 1e-9 && (b[0] - a[0]) * (p[0] - b[0]) + (b[1] - a[1]) * (p[1] - b[1]) > 0) A.pop(); }
+    A.push(p);
+  }
+  return A;
+}
+// How far two paths from the same port run together.
+function sharedLen(A, B) {
+  let t = 0;
+  for (let i = 1; i < A.length && i < B.length; i++) {
+    const la = dist2(A[i - 1], A[i]), lb = dist2(B[i - 1], B[i]), dot = ((A[i][0] - A[i - 1][0]) * (B[i][0] - B[i - 1][0]) + (A[i][1] - A[i - 1][1]) * (B[i][1] - B[i - 1][1])) / (la * lb);
+    if (dot < 1 - 1e-6) break;
+    t += Math.min(la, lb);
+    if (Math.abs(la - lb) > 1e-6) break;
+  }
+  return t;
+}
+function splitTaps(out) {
+  const from = r => cleanPath(r.w.join ? [...r.pts].reverse() : r.pts), nets = new Map();
+  for (const r of out) { const k = netOf(r.w); if (!nets.has(k)) nets.set(k, []); nets.get(k).push(r); }
+  for (const g of nets.values()) {
+    if (!g.some(r => r.w.tap)) continue;
+    const paths = g.map(from); let marked = false;
+    g.forEach((r, n) => {
+      if (!r.w.tap || paths[n].length < 2) return;
+      const A = paths[n], total = pathLen(A), at = [0]; for (let i = 1; i < A.length; i++) at.push(at[i - 1] + dist2(A[i - 1], A[i]));
+      let t = Math.max(0, ...paths.map((B, m) => m === n ? 0 : sharedLen(A, B)));
+      if (g.length > 1) {
+        if (r.trunk) { const i = r.trunk.a; t = Math.max(t, r.w.join ? pathLen(r.pts.slice(i)) : pathLen(r.pts.slice(0, i + 2))); }
+        const i = at.findIndex(v => v > t + 1e-6);
+        if (i > 0 && i < A.length - 1 && t > at[i - 1] + 1e-6) t = at[i];      // the trunk runs on to its corner
+      }
+      if (t < 1e-6) t = at[1] / 2;                                            // a lone bit: a short piece of bus, then the wire
+      if (t > total - 0.3) t = Math.max(total / 2, total - 0.3);
+      const i = at.findIndex(v => v > t + 1e-6), a = A[i - 1], b = A[i], u = [(b[0] - a[0]) / (at[i] - at[i - 1]), (b[1] - a[1]) / (at[i] - at[i - 1])];
+      let bus, own;
+      if (i > 1 && Math.abs(t - at[i - 1]) < 1e-6) {
+        const z = A[i - 2], L = at[i - 1] - at[i - 2], v = [(a[0] - z[0]) / L, (a[1] - z[1]) / L], e = Math.min(0.15, L / 2, (at[i] - at[i - 1]) / 2);
+        const c = [a[0] - v[0] * e, a[1] - v[1] * e];
+        bus = [...A.slice(0, i - 1), c]; own = [c, [a[0] + u[0] * e, a[1] + u[1] * e], ...A.slice(i)];
+      } else { const c = [a[0] + u[0] * (t - at[i - 1]), a[1] + u[1] * (t - at[i - 1])]; bus = [...A.slice(0, i), c]; own = [c, ...A.slice(i)]; }
+      // node: the bus up to the corner itself, for junction dots; mark: this one carries the width and slash.
+      r.tap = { bus, own, node: [...A.slice(0, i), ...(Math.abs(t - at[i - 1]) < 1e-6 ? [] : [bus[bus.length - 1]])], wide: r.w.tap.includes(':'), mark: !marked && !!r.w.opts.bus };
+      if (r.tap.mark) marked = true;
+    });
+  }
+}
+const busText = r => r.w.opts.bus && (!r.tap || r.tap.mark) ? r.w.opts.bus : null;
+// The strokes of a wire, driver to load: [{ pts, heavy }]
+function strokes(r) {
+  if (!r.tap) return [{ pts: r.pts, heavy: !!r.w.opts.bus }];
+  const b = { pts: r.tap.bus, heavy: true }, o = { pts: r.tap.own, heavy: r.tap.wide };
+  return r.w.join ? [{ ...o, pts: [...o.pts].reverse() }, { ...b, pts: [...b.pts].reverse() }] : [b, o];
+}
+const isArrow = e => /^<?-|->$/.test(e);
 function computeRoutes(model) {
   const wires = model.items.filter(i => i.kind === 'wire' && !i.bad), autoDots = [];
   // Fanout: wires leaving the same output share one vertical trunk, with dots at the T-junctions.
@@ -915,14 +1022,22 @@ function computeRoutes(model) {
     if (w.ends.length !== 2 || w.opts.route) continue;
     const [P, Q] = w.ends;
     if (!P.key || !isFwd(P, Q)) continue;
-    if (!groups.has(P.key)) groups.set(P.key, []);
-    groups.get(P.key).push(w);
+    const k = netOf(w);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(w);
   }
   for (const g of groups.values()) {
     if (g.length < 2) continue;
     const P = g[0].ends[0], s = P.dir === 'r' ? 1 : -1;
-    const bent = g.filter(w => Math.abs(w.ends[1].y - P.y) > 1e-6);
+    const bent = g.filter(w => Math.abs(w.ends[1].y - w.ends[0].y) > 1e-6);
     if (!bent.length) continue;
+    if (g[0].join) {
+      // Joining: the shared trunk stands before the load, past every driver that bends to it.
+      const Q = g[0].ends[1], xs = g.map(w => w.opts.x).filter(v => v != null && (Q.x - v) * s > 0.05 && bent.every(w => (v - w.ends[0].x) * s > 0.05));
+      const x = xs.length ? xs[0] : s * Math.max(...bent.map(w => s * (w.ends[0].x + natDx(w.ends[0], Q))));
+      bent.forEach(w => w.fdx = x - w.ends[0].x);
+      continue;
+    }
     // A dragged trunk (x=) on any branch moves the shared trunk, if it still fits every branch.
     const xs = g.map(w => w.opts.x).filter(v => v != null && (v - P.x) * s > 0.05 && bent.every(w => (w.ends[1].x - v) * s > 0.05));
     const d = xs.length ? xs[0] - P.x : s * Math.min(...bent.map(w => Math.abs(natDx(P, w.ends[1]))));
@@ -960,7 +1075,7 @@ function computeRoutes(model) {
     w.spine = null;
     if (w.ends.length !== 2 || w.opts.route) continue;
     const [P, Q] = w.ends;
-    if (!P.key || !(Q.dir === 'b' || Q.dir === 't') || P.dir === 'b' || P.dir === 't' || !Q.id) continue;
+    if (w.join || !P.key || !(Q.dir === 'b' || Q.dir === 't') || P.dir === 'b' || P.dir === 't' || !Q.id) continue;
     if (!spines.has(P.key)) spines.set(P.key, []);
     spines.get(P.key).push(w);
   }
@@ -991,6 +1106,7 @@ function computeRoutes(model) {
     out.push({ w, pts, tk, trunk });
   }
   avoidParts(model, out);
+  splitTaps(out);
   autoDots.push(...netDots(out));
   placeLabels(model, out);
   return { wires: out, autoDots };
@@ -1039,8 +1155,7 @@ function avoidParts(model, out) {
     if (E.length !== 2 || w.opts.route || w.opts.x != null || w.opts.y != null) continue;
     const boxes = all.filter(b => !crossesOk(w, b.it));     // layered on purpose: no obstacle
     if (!routeHit(w, r.pts, boxes)) continue;
-    const net = E[0].key || 'line' + w.line;
-    const others = out.filter(o => o !== r && (o.w.ends[0].key || 'line' + o.w.line) !== net);
+    const others = out.filter(o => o !== r && !sameNet(o.w, w));
     const pts = detour(E[0], E[1], boxes, others);
     if (!pts || routeHit(w, pts, boxes)) continue;     // no clean way round: keep it (the layout check says so)
     r.pts = pts; r.trunk = null;
@@ -1109,9 +1224,9 @@ function detour(P, Q, boxes, others) {
 function netDots(out) {
   const nets = new Map(), dots = [], eq = (a, b) => Math.abs(a - b) < 1e-6;
   for (const r of out) {
-    const k = r.w.ends[0].key || 'line' + r.w.line;
+    const k = netOf(r.w), P = r.tap ? r.tap.node : r.pts;      // a bit leaves its bus through a 45° entry, not a dot
     if (!nets.has(k)) nets.set(k, []);
-    for (let i = 1; i < r.pts.length; i++) nets.get(k).push([r.pts[i - 1], r.pts[i]]);
+    for (let i = 1; i < P.length; i++) nets.get(k).push([P[i - 1], P[i]]);
   }
   for (const segs of nets.values()) {
     const cand = new Map();
@@ -1171,10 +1286,10 @@ function lint(model, routes) {
   }
   // Different nets drawn on top of each other along the same line.
   const segs = [];
-  routes.wires.forEach(r => { const net = r.w.ends[0].key || r.w.line; for (let i = 1; i < r.pts.length; i++) segs.push({ a: r.pts[i - 1], b: r.pts[i], net, line: r.w.line }); });
+  routes.wires.forEach(r => { for (let i = 1; i < r.pts.length; i++) segs.push({ a: r.pts[i - 1], b: r.pts[i], w: r.w, line: r.w.line }); });
   const reported = new Set();
   for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
-    const s = segs[i], t = segs[j]; if (s.net === t.net) continue;
+    const s = segs[i], t = segs[j]; if (s.w === t.w || sameNet(s.w, t.w)) continue;
     const k = s.line + ':' + t.line; if (reported.has(k)) continue;
     const hz = Math.abs(s.a[1] - s.b[1]) < 1e-6 && Math.abs(t.a[1] - t.b[1]) < 1e-6 && Math.abs(s.a[1] - t.a[1]) < 1e-6;
     const vt = Math.abs(s.a[0] - s.b[0]) < 1e-6 && Math.abs(t.a[0] - t.b[0]) < 1e-6 && Math.abs(s.a[0] - t.a[0]) < 1e-6;
@@ -1196,9 +1311,21 @@ function lint(model, routes) {
     if (!driversOf.has(L.key)) driversOf.set(L.key, new Map());
     driversOf.get(L.key).set(D.key, r.w.line);
   }
+  const bitsOf = t => { const m = /^(\d+)(?::(\d+))?$/.exec(t); if (!m) return [t]; const a = +m[1], b = +(m[2] ?? a); return Math.abs(a - b) > 4096 ? [t] : [...Array(Math.abs(a - b) + 1).keys()].map(i => Math.min(a, b) + i); };
   for (const [load, ds] of driversOf) if (ds.size > 1) {
-    const names = [...ds.keys()], line = Math.max(...ds.values());
-    W.push({ line, msg: `${load} has ${ds.size} drivers (${names.join(', ')}): a load takes one net` });
+    const names = [...ds.keys()], line = Math.max(...ds.values()), ws = routes.wires.filter(r => lastEnd(r.w).key === load);
+    if (ws.every(r => r.w.join)) {
+      // Joined into a bus: fine, as long as every bit has one driver.
+      const by = new Map(), told = new Set();
+      for (const r of ws) for (const b of bitsOf(r.w.tap)) {
+        const d = by.get(b); by.set(b, r.w.ends[0].key);
+        if (d && !told.has(r)) { told.add(r); W.push({ line: r.w.line, msg: `bit ${b} of ${load} has two drivers (${d}, ${r.w.ends[0].key})` }); }
+      }
+    } else W.push({ line, msg: `${load} has ${ds.size} drivers (${names.join(', ')}): a load takes one net. To join them into a bus, give each its bit: wire ${names.slice(0, 2).map((n, i) => `${n}<${i}>`).join(', ')} -> ${load}` });
+  }
+  for (const r of routes.wires) if (r.tap) {
+    if (/^\d+$/.test(r.w.opts.bus || '')) { const over = bitsOf(r.w.tap).find(b => typeof b === 'number' && b >= +r.w.opts.bus); if (over != null) W.push({ line: r.w.line, msg: `bit ${over} is outside the ${r.w.opts.bus}-bit bus (0 to ${r.w.opts.bus - 1})` }); }
+    if (r.bit && r.bit.score >= 20) W.push({ line: r.w.line, msg: `no clear spot for bit [${r.w.tap}]: give the wire a longer straight run, or space the parts out` });
   }
   // Element-by-element wiring between arrays only runs straight if they share a pitch.
   const seenPitch = new Set();
@@ -1234,8 +1361,9 @@ function firstDir(pts) {
 // Decorations near the source: bus slash plus width, and the net label.
 function decorations(r) {
   const { ux, uy, len } = firstDir(r.pts), [x0, y0] = r.pts[0], horiz = Math.abs(ux) > 0.5, o = {};
-  if (r.w.opts.bus && r.bus) o.bus = r.bus;            // placed by placeLabels
-  else if (r.w.opts.bus) {
+  if (r.bit) o.bit = r.bit;
+  if (busText(r) && r.bus) o.bus = r.bus;            // placed by placeLabels
+  else if (busText(r)) {
     // Put the slash just past the driver's outline (stack shadows reach beyond the port).
     let clear = 0;
     const src = r.w.ends[0].id && model.ids.get(r.w.ends[0].id);
@@ -1275,13 +1403,38 @@ function placeLabels(model, wires) {
   }
   for (const r of wires) for (let i = 1; i < r.pts.length; i++) segs.push([r.pts[i - 1], r.pts[i]]);
   const segBox = ([p, q]) => [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])];
+  // Bits of a split or joined bus: beside the wire's own part, as near its port as fits.
+  for (const r of wires) {
+    r.bit = null;
+    if (!r.tap) continue;
+    const s = `[${r.w.tap}]`, tw = textW(s, 's') + 0.04, th = 0.26, P = [...r.tap.own].reverse();
+    let best = null, walked = 0;
+    for (let i = 0; i < P.length - 1; i++) {
+      const a = P[i], b = P[i + 1], L = dist2(a, b), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+      const horiz = Math.abs(uy) < 1e-6, half = (horiz ? tw : th) / 2;
+      if (horiz || Math.abs(ux) < 1e-6) {
+        const ts = []; for (let t = half + 0.06; t <= L - half + 1e-9; t += 0.125) ts.push(t);
+        if (!ts.length) ts.push(L / 2);
+        for (const t of ts) for (const [anc, dx, dy, pref] of horiz ? [['s', 0, 0.04, 0], ['n', 0, -0.04, 0.3]] : [['w', 0.07, 0, 1], ['e', -0.07, 0, 1.3]]) {
+          const x = a[0] + ux * t + dx, y = a[1] + uy * t + dy, B = boxAt(x, y, anc, tw, th);
+          let sc = pref + 0.25 * (walked + t);
+          for (const pb of partBoxes) if (overlap(B, pb, 0.02)) sc += 100;
+          for (const sb of softBoxes) if (overlap(B, sb, 0.02)) sc += 50;
+          for (const sg of segs) if (overlap(B, segBox(sg), -0.01)) sc += 20;
+          if (!best || sc < best.score) best = { x, y, anchor: anc, score: sc, box: B, text: s };
+        }
+      }
+      walked += L;
+    }
+    if (best) { r.bit = best; softBoxes.push(best.box); }
+  }
   // Bus marks: a slash on the wire and its width beside it. The width can be a long
   // parameter (DATA_W, ADDR_WIDTH+1), so try spots along every straight run, near the
   // driver first, with the text measured, and take the one that collides least.
   for (const r of wires) {
     r.bus = null;
-    if (!r.w.opts.bus) continue;
-    const tw = textW(r.w.opts.bus, 's') + 0.06, th = 0.26, P = r.pts;
+    if (!busText(r)) continue;
+    const tw = textW(r.w.opts.bus, 's') + 0.06, th = 0.26, P = r.tap ? r.tap.bus : r.pts;
     let best = null, walked = 0;
     for (let i = 0; i < P.length - 1; i++) {
       const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -1313,7 +1466,7 @@ function placeLabels(model, wires) {
   for (const r of wires) {
     r.lab = null;
     if (!r.w.label) continue;
-    const w = disp(r.w.label).length * LBL_W + 0.06, h = LBL_H, P = r.pts, n = P.length - 1;
+    const w = disp(r.w.label).length * LBL_W + 0.06, h = LBL_H, P = r.tap ? r.tap.bus : r.pts, n = P.length - 1;   // a split bus is named on the bus
     const segIdx = [...Array(n).keys()].filter(i => Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]) > 1e-6);
     let pick = segIdx;
     const want = r.w.opts.label;
@@ -1415,9 +1568,14 @@ function tikzPicture(model, routes, theme = ($('#expTheme') || {}).value || 'lig
   const wireTikz = r => {
     for (const E of r.w.ends) if (E.id && E.tikz && !drawn.has(E.id) && !named.has(E.tikz)) { named.add(E.tikz); o.push(`  \\coordinate ${E.tikz} at ${P2(E.x, E.y)};  % ${E.id} is drawn later, on top`); }
     const w = r.w, paint = (w.opts.color ? `, draw=${texColor(w.opts.color)}` : '') + (w.opts.opacity != null ? `, draw opacity=${fmt(w.opts.opacity / 100)}` : '');
-    const st = [w.opts.bus ? 'dtz bus' : 'dtz wire', ...w.opts.extra].join(', ') + paint;
-    o.push(`  \\draw[${st}] ${r.tk};`);
+    const ss = strokes(r), E = r.w.ends;
+    ss.forEach((s, i) => {
+      const st = [s.heavy ? 'dtz bus' : 'dtz wire', ...w.opts.extra.filter(e => i === ss.length - 1 || !isArrow(e))].join(', ') + paint;
+      const tk = !r.tap ? r.tk : s.pts.map((p, k) => i === 0 && k === 0 ? E[0].tikz : i === ss.length - 1 && k === s.pts.length - 1 ? lastEnd(w).tikz : P2(p[0], p[1])).join(' -- ');
+      o.push(`  \\draw[${st}] ${tk};`);
+    });
     const d = decorations(r);
+    if (d.bit) o.push(`  \\node[dtz txt, anchor=${ANCH[d.bit.anchor]}] at ${P2(d.bit.x, d.bit.y)} {${texEsc(d.bit.text)}};`);
     if (d.bus) {
       o.push(`  \\draw[dtz wire${paint}] ${P2(d.bus.x - 0.08, d.bus.y - 0.12)} -- ++(0.16,0.24);`);
       o.push(`  \\node[dtz txt, anchor=${ANCH[d.bus.anchor]}] at ${P2(d.bus.tx, d.bus.ty)} {${texEsc(w.opts.bus)}};`);
@@ -1529,6 +1687,8 @@ function contentSVG() {
     const d = decorations(r);
     if (d.bus) dec += `<line x1="${fmt((d.bus.x - 0.08) * S)}" y1="${fmt(-(d.bus.y - 0.12) * S)}" x2="${fmt((d.bus.x + 0.08) * S)}" y2="${fmt(-(d.bus.y + 0.12) * S)}" stroke="${col}"${wop} stroke-width="1"/>` + svgText(w.opts.bus, d.bus.tx * S, -d.bus.ty * S, d.bus.anchor, 's');
     if (d.label) dec += svgText(w.label, d.label.x * S, -d.label.y * S, d.label.anchor, 's');
+    if (d.bit) dec += svgText(d.bit.text, d.bit.x * S, -d.bit.y * S, d.bit.anchor, 's');
+    const ss = strokes(r), vis = ss.map((s, i) => `<polyline class="vis" points="${s.pts.map(([x, y]) => `${fmt(x * S)},${fmt(-y * S)}`).join(' ')}" fill="none" stroke="${col}"${wop} stroke-width="${s.heavy ? 2.6 : 1.1}" stroke-linejoin="round"${dash}${i === ss.length - 1 ? arr : ''}/>`).join('');
     // Every straight piece of the wire is a drag handle that moves sideways.
     let tr = '';
     for (let i = 0; i < r.pts.length - 1; i++) {
@@ -1537,7 +1697,7 @@ function contentSVG() {
       const vert = Math.abs(p[0] - q[0]) < 1e-6;
       tr += `<line class="seg" data-seg="${k}:${i}" x1="${fmt(p[0] * S)}" y1="${fmt(-p[1] * S)}" x2="${fmt(q[0] * S)}" y2="${fmt(-q[1] * S)}" stroke="transparent" stroke-width="10" style="cursor:${vert ? 'ew-resize' : 'ns-resize'}"><title>drag to shift this segment</title></line>`;
     }
-    o += `<g class="wire${selLine === w.line ? ' sel' : ''}" data-line="${w.line}"><polyline points="${pts}" fill="none" stroke="transparent" stroke-width="10"/><polyline class="vis" points="${pts}" fill="none" stroke="${col}"${wop} stroke-width="${w.opts.bus ? 2.6 : 1.1}" stroke-linejoin="round"${dash}${arr}/>${tr}${dec}</g>`;
+    o += `<g class="wire${selLine === w.line ? ' sel' : ''}" data-line="${w.line}"><polyline points="${pts}" fill="none" stroke="transparent" stroke-width="10"/>${vis}${tr}${dec}</g>`;
   };
   const dotsSVG = () => {
     for (const [x, y] of routes.autoDots) o += `<circle cx="${fmt(x * S)}" cy="${fmt(-y * S)}" r="2.6" fill="${PAINT.fg}"/>`;
@@ -1567,7 +1727,7 @@ function renderSVG() {
   routes.wires.forEach((r, k) => {
     if (r.w.line !== selLine) return;
     const h = (p, which) => `<circle class="wend" data-wend="${k}:${which}" cx="${fmt(p[0] * S)}" cy="${fmt(-p[1] * S)}" r="5"><title>drag onto another port to re-connect</title></circle>`;
-    if (!srcDone || r.w.fromRange) { ov += h(r.pts[0], 0); srcDone = true; }   // range elements each have their own driver
+    if (!srcDone || r.w.fromRange || r.w.multiSrc) { ov += h(r.pts[0], 0); srcDone = true; }   // range elements each have their own driver
     ov += h(r.pts[r.pts.length - 1], 1);
   });
   $('#overlay').innerHTML = ov + '<polyline id="draft" pointer-events="none" fill="none" stroke="#2563eb" stroke-width="1.2" stroke-dasharray="4 3" points=""/>';
@@ -1695,9 +1855,9 @@ function replaceLabel(l, s, afterTokens = 2) {
 function editWire(l, fn) {
   const [code, com] = codeAndComment(l), S0 = splitWire(tokenize(code.trim()));
   const ref = p => p.ref !== undefined ? p.ref : P2(p.x, p.y);
-  const W = { chain: S0.chain.map(ref), dests: S0.dests.map(ref), opts: S0.opts.flatMap(o => o.split(',').map(s => s.trim()).filter(Boolean)), label: S0.label };
+  const W = { chain: S0.chain.map(ref), dests: S0.dests.map(ref), srcs: S0.srcs.map(ref), opts: S0.opts.flatMap(o => o.split(',').map(s => s.trim()).filter(Boolean)), label: S0.label };
   fn(W);
-  let s = 'wire ' + W.chain.join(' -> ') + (W.dests.length ? ', ' + W.dests.join(', ') : '');
+  let s = 'wire ' + [[W.chain[0], ...W.srcs].join(', '), ...W.chain.slice(1)].join(' -> ') + (W.dests.length ? ', ' + W.dests.join(', ') : '');
   if (W.opts.length) s += ' [' + W.opts.join(', ') + ']';
   if (W.label != null) s += ' "' + W.label.replace(/"/g, '\\"') + '"';
   return /^\s*/.exec(l)[0] + s + (com ? '  ' + com.trimStart() : '');
@@ -1764,7 +1924,7 @@ function explodeLine(L) {
   let opts = [], label = null;
   editWire(getLines()[L], W => { opts = W.opts; label = W.label; });
   const ref = e => e.key ? shortRef(e.key) : P2(e.x, e.y);
-  const lines = rs.map((q, j) => `wire ${q.w.ends.map(ref).join(' -> ')}` + (opts.length ? ` [${opts.join(', ')}]` : '') + (j === 0 && label != null ? ` "${label.replace(/"/g, '\\"')}"` : ''));
+  const lines = rs.map((q, j) => `wire ${q.w.ends.map((e, i, A) => ref(e) + (q.w.tap && i === (q.w.join ? 0 : A.length - 1) ? `<${q.w.tap}>` : '')).join(' -> ')}` + (opts.length ? ` [${opts.join(', ')}]` : '') + (j === 0 && label != null ? ` "${label.replace(/"/g, '\\"')}"` : ''));
   const ls = getLines(); ls.splice(L, 1, ...lines);
   setSrc(ls.join('\n'), { commit: false });
 }
@@ -1772,6 +1932,42 @@ function explodeLine(L) {
 function driverOf(key) {
   const r = routes.wires.find(q => q.w.ends[q.w.ends.length - 1].key === key);
   return r && r.w.ends[0].key ? r.w.ends[0].key : null;
+}
+// The next free bit of a split or joined bus: one past the highest used so far.
+function nextBit(rs) {
+  const n = rs.flatMap(r => (r.w.tap || '').split(':')).filter(s => /^\d+$/.test(s)).map(Number);
+  return n.length ? Math.max(...n) + 1 : rs.length;
+}
+const withTap = (old, ref) => ref + (/<[^<>]*>$/.exec(old) || [''])[0];   // re-connected end: keep its bit
+// Give every branch of a fanout line its bit: B.d<0>, C.d<1>, and R[*].d<*> for ranges.
+function splitBus(line) {
+  let n = 0; const tap = r => /</.test(r) || /^\(/.test(r) ? r : r + (/\[(\*|\d+:\d+)\]/.test(r) ? '<*>' : `<${n++}>`);
+  patchLine(line, l => editWire(l, W => { W.chain[W.chain.length - 1] = tap(W.chain[W.chain.length - 1]); W.dests = W.dests.map(tap); }));
+}
+function unsplitBus(line) {
+  const un = r => r.replace(/<[^<>]*>$/, '');
+  patchLine(line, l => editWire(l, W => { W.chain = W.chain.map(un); W.dests = W.dests.map(un); }));
+}
+// Several drivers landing on one load: rewrite them as one line, wire A.q<0>, B.q<1> -> C.d
+const rivals = key => { const rs = routes.wires.filter(r => key && lastEnd(r.w).key === key); return new Set(rs.map(r => r.w.ends[0].key)).size > 1 && rs.every(r => r.w.ends[0].key && !r.w.tap && !r.w.fromRange && r.w.ends.length === 2) ? rs : null; };
+function joinBus(key) {
+  const rs = rivals(key); if (!rs) return;
+  const ls = getLines(), at = Math.min(...rs.map(r => r.w.line)); let opts = null;
+  const byLine = new Map(); rs.forEach(r => byLine.set(r.w.line, r.w.branch || 0));
+  for (const [li, b] of byLine) {
+    let left = 0;
+    const l = editWire(ls[li], W => {
+      if (!opts || !opts.some(o => /^bus\s*=/.test(o))) opts = W.opts.filter(o => !/^(x|y|route|label)\s*=/.test(o));
+      left = W.dests.length;
+      if (!left) return;
+      if (b === 0) W.chain[W.chain.length - 1] = W.dests.shift(); else W.dests.splice(b - 1, 1);
+    });
+    ls[li] = left ? l : null;
+  }
+  const s = `wire ${rs.map((r, i) => `${shortRef(r.w.ends[0].key)}<${i}>`).join(', ')} -> ${shortRef(key)}` + (opts.length ? ` [${opts.join(', ')}]` : '');
+  if (ls[at] === null) ls[at] = s; else ls.splice(at + 1, 0, s);
+  const done = ls.filter(l => l !== null);
+  setSrc(done.join('\n'), { commit: false }); selLine = done.indexOf(s);
 }
 // Connect two ports from the canvas. Dragging from a load that is already
 // driven (or onto one) joins that net, and a new load on an existing simple
@@ -1784,8 +1980,17 @@ function connect(a, b) {
   if (da) src = da;                                   // started on a driven load: tap its net
   else if (db && resolveEnd({ ref: a }, model.ids).dir === 'l') { src = db; dst = a; }  // two loads, the other is driven
   if (src === dst || driverOf(dst) === src) return;
-  const host = routes.wires.find(q => q.w.ends.length === 2 && q.w.ends[0].key === src);
-  if (host) { patchLines([host.w.line], l => editWire(l, W => W.dests.push(shortRef(dst)))); selLine = host.w.line; commitNow(); }
+  // A load that already collects bits takes the new driver as its next bit.
+  const bits = routes.wires.filter(q => q.w.join && lastEnd(q.w).key === dst);
+  if (bits.length) {
+    const s = `${shortRef(src)}<${nextBit(bits)}>`, h = bits.find(q => q.w.multiSrc || (q.w.fromRange && q.w.pts.length === 2));
+    if (h) { patchLines([h.w.line], l => editWire(l, W => W.srcs.push(s))); selLine = h.w.line; commitNow(); }
+    else selLine = appendLine(`wire ${s} -> ${shortRef(dst)}`);
+    return;
+  }
+  const mine = routes.wires.filter(q => q.w.ends[0].key === src && !q.w.join && !q.w.multiSrc);
+  const host = mine.find(q => q.w.ends.length === 2 && !(q.w.tap && q.w.pts[0].tap) && !/^wire\s+\S*</.test(getLines()[q.w.line].trim()));
+  if (host) { patchLines([host.w.line], l => editWire(l, W => W.dests.push(shortRef(dst) + (host.w.tap ? `<${nextBit(mine.filter(q => q.w.tap))}>` : '')))); selLine = host.w.line; commitNow(); }
   else selLine = appendLine(`wire ${shortRef(src)} -> ${shortRef(dst)}`);
 }
 function itemAt(line) { return model.items.find(i => i.line === line); }
@@ -1833,7 +2038,7 @@ cv.addEventListener('mousedown', ev => {
     const [k, which] = we.dataset.wend.split(':').map(Number), r = routes.wires[k];
     const other = which === 0 ? r.pts[r.pts.length - 1] : r.pts[0];
     drag = { mode: 'wend', which, line: r.w.line, branch: r.w.branch || 0, x0: other[0] * S, y0: -other[1] * S,
-             fromRange: !!r.w.fromRange, j: routes.wires.filter(q => q.w.line === r.w.line).indexOf(r) };
+             fromRange: r.w.join && which === 1 ? false : !!(r.w.fromRange || r.w.multiSrc), j: routes.wires.filter(q => q.w.line === r.w.line).indexOf(r) };
     ev.preventDefault(); return;
   }
   const sg = ev.target.closest('[data-seg]');
@@ -1843,14 +2048,14 @@ cv.addEventListener('mousedown', ev => {
     if (r.trunk && i === r.trunk.a) {
       // The auto-routed middle segment: keep it as an x=/y= option.
       // Branches leaving the same driver share one trunk, so they move together.
-      const grp = r.trunk.axis === 'x' && P.key ? routes.wires.filter(q => q.trunk && q.trunk.axis === 'x' && q.w.ends.length === 2 && q.w.ends[0].key === P.key && !q.w.opts.route) : [r];
-      drag = { mode: 'trunk', axis: r.trunk.axis, spine: r.trunk.spine, P, lines: grp.map(q => q.w.line), loads: grp.map(q => q.w.ends[1]).filter(Q => Math.abs(Q.y - P.y) > 1e-6), val: null, moved: false };
+      const grp = r.trunk.axis === 'x' && P.key ? routes.wires.filter(q => q.trunk && q.trunk.axis === 'x' && q.w.ends.length === 2 && netOf(q.w) === netOf(r.w) && !q.w.opts.route) : [r];
+      drag = { mode: 'trunk', axis: r.trunk.axis, spine: r.trunk.spine, P, lines: grp.map(q => q.w.line), bent: grp.map(q => q.w.ends).filter(([A, B]) => Math.abs(A.y - B.y) > 1e-6), val: null, moved: false };
     } else {
       // Any other segment: the wire becomes an explicit path through waypoints.
       // A wire generated from a range (R[*]) first gets expanded to one line per element.
       const horiz = Math.abs(r.pts[i][1] - r.pts[i + 1][1]) < 1e-6, same = routes.wires.filter(q => q.w.line === r.w.line);
       drag = { mode: 'reshape', i, axis: horiz ? 'y' : 'x', pts: r.pts.map(p => [p[0], p[1]]), line: r.w.line, branch: r.w.branch || 0,
-               shared: same.length > 1, fromRange: !!r.w.fromRange, j: same.indexOf(r), val: null, moved: false };
+               shared: same.length > 1, fromRange: !!(r.w.fromRange || r.w.multiSrc), j: same.indexOf(r), val: null, moved: false };
     }
     renderSVG(); renderHL(); ev.preventDefault(); return;
   }
@@ -1949,7 +2154,7 @@ window.addEventListener('mousemove', ev => {
     if (drag.axis === 'x' && !drag.spine) {
       // The trunk has to stay between the driver and every load it bends to.
       const P = drag.P, s = P.dir === 'r' ? 1 : -1;
-      if (!((v - P.x) * s > 0.05 && drag.loads.every(Q => (Q.x - v) * s > 0.05))) return;
+      if (!drag.bent.every(([A, B]) => (v - A.x) * s > 0.05 && (B.x - v) * s > 0.05)) return;
     }
     drag.val = v; drag.moved = true;
     patchLines(drag.lines, l => editWire(l, W => setWireOpt(W, drag.axis, v)));
@@ -1975,9 +2180,10 @@ window.addEventListener('mouseup', ev => {
       const ref = shortRef(t.dataset.port);
       if (d.fromRange) { explodeLine(d.line); d.line += d.j; d.branch = 0; }
       patchLines([d.line], l => editWire(l, W => {
-        if (d.which === 0) W.chain[0] = ref;
-        else if (d.branch === 0) W.chain[W.chain.length - 1] = ref;
-        else W.dests[d.branch - 1] = ref;
+        const n = W.chain.length - 1;
+        if (d.which === 0) W.chain[0] = withTap(W.chain[0], ref);
+        else if (d.branch === 0) W.chain[n] = withTap(W.chain[n], ref);
+        else W.dests[d.branch - 1] = withTap(W.dests[d.branch - 1], ref);
       }));
       selLine = d.line; commitNow();
     }
@@ -2164,6 +2370,41 @@ function wireBlockTextRows(it) {
   $('#pPorts').onchange = e => setOpt('ports', e.target.value === 'script' ? null : e.target.value);
   if ($('#pFitName')) $('#pFitName').onclick = () => { patchLine(it.line, removeSize); commitNow(); propsFor = null; renderSVG(); };
 }
+// Bits of a split or joined bus, for the selected wire line.
+const lineWires = line => routes.wires.filter(r => r.w.line === line);
+const wireSig = line => lineWires(line).map(r => `|${r.w.ends[0].key}>${lastEnd(r.w).key}<${r.w.tap || ''}>${r.w.join ? 'j' : ''}${rivals(lastEnd(r.w).key) ? '!' : ''}`).join('');
+function wireBitRows(line) {
+  const rs = lineWires(line), rival = rs.find(r => rivals(lastEnd(r.w).key));
+  let h = '';
+  if (rs.some(r => r.w.tap)) {
+    const join = rs.some(r => r.w.join);
+    if (rs.some(r => r.w.fromRange)) h += `<div class="r"><span class="n">bits are numbered by the range in the text, e.g. &lt;*&gt; or &lt;7:0&gt;</span></div>`;
+    else h += rs.map((r, i) => { const e = r.w.join ? r.w.ends[0] : lastEnd(r.w); return `<div class="r"><label title="${escH(e.key || 'point')}" style="overflow:hidden;text-overflow:ellipsis">${escH(e.key || 'point')}</label><input type="text" data-bit="${i}" value="${escH(r.w.tap || '')}" placeholder="${join ? 'bit' : 'whole bus'}" title="one bit (3) or several (7:4)" style="width:70px"></div>`; }).join('');
+    if (!join) h += `<div class="r"><button id="pUnsplit">Remove bits</button></div>`;
+  } else {
+    if (rs.length > 1 && new Set(rs.map(r => r.w.ends[0].key)).size === 1) h += `<div class="r"><button id="pSplit" title="Draw this as a bus that splits into one wire per load">Split bus into bits</button></div>`;
+    if (rival) h += `<div class="r"><button id="pJoin" title="Give each driver of ${escH(lastEnd(rival.w).key)} its own bit">Join drivers into a bus</button></div>`;
+  }
+  return h;
+}
+function hookBitRows(line) {
+  const done = () => { commitNow(); propsFor = null; renderSVG(); renderHL(); };
+  if ($('#pSplit')) $('#pSplit').onclick = () => { splitBus(line); done(); };
+  if ($('#pUnsplit')) $('#pUnsplit').onclick = () => { unsplitBus(line); done(); };
+  if ($('#pJoin')) $('#pJoin').onclick = () => { joinBus(lastEnd(lineWires(line).find(r => rivals(lastEnd(r.w).key)).w).key); done(); };
+  document.querySelectorAll('#props [data-bit]').forEach(el => el.onchange = () => {
+    const i = +el.dataset.bit, v = el.value.trim().replace(/^[<[]|[>\]]$/g, ''), join = lineWires(line)[i].w.join;
+    if (/[<>()[\]",\s]/.test(v) || (join && !v)) { propsFor = null; renderSVG(); return; }     // not a bit: put the old value back
+    const put = r => r.replace(/<[^<>]*>$/, '') + (v ? `<${v}>` : '');
+    patchLine(line, l => editWire(l, W => {
+      const n = W.chain.length - 1;
+      if (join && /<[^<>]*>$/.test(W.chain[n])) W.chain[n] = put(W.chain[n]);
+      else if (join) { if (i === 0) W.chain[0] = put(W.chain[0]); else W.srcs[i - 1] = put(W.srcs[i - 1]); }
+      else { if (/<[^<>]*>$/.test(W.chain[0])) W.chain[0] = W.chain[0].replace(/<[^<>]*>$/, ''); if (i === 0) W.chain[n] = put(W.chain[n]); else W.dests[i - 1] = put(W.dests[i - 1]); }
+    }));
+    done();
+  });
+}
 // Drag bars: sidebar width, messages height, TikZ height. Sizes are remembered.
 {
   const side = $('#side'), KEY = 'digitikz.panels';
@@ -2210,7 +2451,7 @@ function renderPropsBody() {
     if (propsFor !== 'none') { propsFor = 'none'; box.innerHTML = '<div class="empty">Select a part, wire or region to change its colours and layer.</div>'; }
     return;
   }
-  const key = `${kind}:${selLine}`;
+  const key = `${kind}:${selLine}` + (kind === 'wire' ? wireSig(selLine) : '');
   const op = kind === 'part' ? it.opacity : it.opts.opacity;
   if (propsFor !== key) {
     propsFor = key;
@@ -2222,7 +2463,8 @@ function renderPropsBody() {
       `<div class="r"><span class="n">${kind === 'part' ? 'opacity applies to the fill (glass look)' : 'opacity applies to the line'}</span></div>` +
       `<div class="r"><label>Layer</label><select id="pLayer">${['back', 'normal', 'front'].map(v => `<option value="${v}"${v === layerName(it) ? ' selected' : ''}>${v}</option>`).join('')}</select><span class="n" id="pLayerT"></span></div>` +
       `<div class="r"><button id="pReset">Reset colours</button></div>` +
-      (it.type === 'block' && !it.arr ? blockTextRows(it) : '');
+      (it.type === 'block' && !it.arr ? blockTextRows(it) : '') + (kind === 'wire' ? wireBitRows(selLine) : '');
+    if (kind === 'wire') hookBitRows(selLine);
     if (it.type === 'block' && !it.arr) wireBlockTextRows(it);
     const set = (k, v) => {
       if (kind === 'part') patchLine(it.line, l => setPartOpts(l, os => [...os.filter(s => !new RegExp(`^${k}\\s*=`).test(s)), ...(v != null ? [`${k}=${v}`] : [])]));
@@ -2285,7 +2527,12 @@ const STRESS_CASES = (() => {
       blk('A', 0, 0, 'a', 'out:o[0:127]'), blk('B', 12, 0, 'b', 'in:i[0:127] out:o[0:127]'), blk('C', 24, 0, 'c', 'in:i[0:127] out:o[0:127]'), blk('D', 36, 0, 'd', 'in:i[0:127]'),
       'wire A.o[*] -> B.i[*]', 'wire B.o[*] -> C.i[*]', 'wire C.o[*] -> D.i[*]'].join('\n') });
   C.push({ name: 'array of 8 blocks with 16 ports each', src: 'array block U x8 at (0,0) "slice{i}" in:i[0:15] out:o[0:15]' });
+  const tapped = (n, join) => (m, r) => { const t = r.wires.filter(w => w.tap); return [...(t.length === n ? [] : [`expected ${n} bits, got ${t.length}`]), ...(t.every(w => w.w.join === join) ? [] : [`expected a ${join ? 'join' : 'split'}`]), ...(r.autoDots.length > 1 ? ['bits should not get junction dots'] : [])]; };
+  C.push({ name: 'bus split into 32 bits', src: [blk('A', 0, 0, 'src', 'out:o'), blk('B', 10, 0, 'dst', 'in:i[0:31]'), 'wire A.o -> B.i[*]<*> [bus=32]'].join('\n'), check: tapped(32, false) });
+  C.push({ name: '32 bits joined into a bus', src: [blk('A', 0, 0, 'src', 'out:o[0:31]'), blk('B', 10, 0, 'dst', 'in:i'), 'wire A.o[*]<*> -> B.i [bus=32]'].join('\n'), check: tapped(32, true) });
   // Cases that must be rejected or flagged, not silently drawn wrong
+  C.push({ name: 'error: joined drivers without bits', src: [blk('A', 0, 0, 'a', 'out:o[0:1]'), blk('B', 8, 0, 'b', 'in:i'), 'wire A.o0, A.o1 -> B.i'].join('\n'), expectError: /each need their bit/ });
+  C.push({ name: 'warn: one bit driven twice', src: [blk('A', 0, 0, 'a', 'out:o[0:1]'), blk('B', 8, 0, 'b', 'in:i'), 'wire A.o0<3>, A.o1<3> -> B.i'].join('\n'), expectWarn: /two drivers/ });
   C.push({ name: 'error: duplicate port name', src: blk('B', 0, 0, 'x', 'in:a,b,a out:y'), expectError: /listed twice/ });
   C.push({ name: 'error: bus widths differ', src: [blk('A', 0, 0, 'a', 'out:o[0:3]'), blk('B', 8, 0, 'b', 'in:i[0:2]'), 'wire A.o[0:3] -> B.i[0:2]'].join('\n'), expectError: /range sizes differ/ });
   C.push({ name: 'error: range past the last port', src: [blk('A', 0, 0, 'a', 'out:o[0:63]'), blk('B', 8, 0, 'b', 'in:i[0:70]'), 'wire A.o[0:70] -> B.i[0:70]'].join('\n'), expectError: /no port "o64"/ });

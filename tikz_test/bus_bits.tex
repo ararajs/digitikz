@@ -1,0 +1,117 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{digitikz}
+% Buses split into single wires and joined from them, with bit labels.
+\begin{document}
+\begin{tikzpicture}
+  % parts
+  \begin{scope}[shift={(0,0)}, name prefix=CPU-]  % block CPU
+    \draw[dtz part] (-1,-1.5) -- (1,-1.5) -- (1,1.5) -- (-1,1.5) -- cycle;
+    \draw[dtz line] (-1,0.15) -- (-0.8,0) -- (-1,-0.15);
+    \node[dtz txt, anchor=west] at (-0.73,0) {clk};
+    \node[dtz txt, anchor=east] at (0.9,0) {data};
+    \node[dtz lbl, font=\tiny] at (0,0) {CPU};
+    \coordinate (clk) at (-1,0);
+    \coordinate (data) at (1,0);
+  \end{scope}
+  \pic (FF0) at (5,3) {dff={b0}};
+  \pic (FF1) at (5,0.25) {dff={b1}};
+  \begin{scope}[shift={(5,-2.5)}, name prefix=U2-]  % block U2
+    \draw[dtz part] (-1,-0.75) -- (1,-0.75) -- (1,0.75) -- (-1,0.75) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.9,0) {nib};
+    \node[dtz txt, anchor=east] at (0.9,0) {y};
+    \node[dtz lbl, font=\footnotesize] at (0,0) {nibble};
+    \coordinate (nib) at (-1,0);
+    \coordinate (y) at (1,0);
+  \end{scope}
+  \pic (R0) at (11,3) {dff={r[0]}};
+  \pic (R1) at (11,0) {dff={r[1]}};
+  \pic (R2) at (11,-3) {dff={r[2]}};
+  \pic (R3) at (11,-6) {dff={r[3]}};
+  \begin{scope}[shift={(16,-1)}, name prefix=DST-]  % block DST
+    \draw[dtz part] (-1,-1.5) -- (1,-1.5) -- (1,1.5) -- (-1,1.5) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.9,0.25) {d};
+    \draw[dtz line] (-1,-0.1) -- (-0.8,-0.25) -- (-1,-0.4);
+    \node[dtz txt, anchor=west] at (-0.73,-0.25) {clk};
+    \node[dtz txt, anchor=east] at (0.9,0) {q};
+    \node[dtz txt] at (0,0) {DST};
+    \coordinate (d) at (-1,0.25);
+    \coordinate (clk) at (-1,-0.25);
+    \coordinate (q) at (1,0);
+  \end{scope}
+  \begin{scope}[shift={(0,-12)}, name prefix=S-]  % block S
+    \draw[dtz part] (-1,-1) -- (1,-1) -- (1,1) -- (-1,1) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.9,0) {x};
+    \node[dtz txt, anchor=east] at (0.9,0) {o};
+    \node[dtz lbl] at (0,0) {SRC};
+    \coordinate (x) at (-1,0);
+    \coordinate (o) at (1,0);
+  \end{scope}
+  \pic (P0) at (6,-8) {dff={p[0]}};
+  \pic (P1) at (6,-11) {dff={p[1]}};
+  \pic (P2) at (6,-14) {dff={p[2]}};
+  \pic (P3) at (6,-17) {dff={p[3]}};
+  \begin{scope}[shift={(12,-12)}, name prefix=T-]  % block T
+    \draw[dtz part] (-1,-1) -- (1,-1) -- (1,1) -- (-1,1) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.9,0) {a};
+    \node[dtz txt, anchor=north] at (0,0.92) {cfg};
+    \node[dtz lbl] at (0,0) {TOP};
+    \coordinate (a) at (-1,0);
+    \coordinate (cfg) at (0,1);
+  \end{scope}
+  \pic (m0) at (9,-7) {inpin={m0}};
+  \pic (m1) at (9,-8) {inpin={m1}};
+  % wires
+  \draw[dtz bus] (CPU-data) -- (2.5,0) -- (2.5,3.35);
+  \draw[dtz wire] (2.5,3.35) -- (2.65,3.5) -- (FF0-d);
+  \node[dtz txt, anchor=south] at (3.975,3.54) {[0]};
+  \draw[dtz wire] (1.12,-0.12) -- ++(0.16,0.24);
+  \node[dtz txt, anchor=south] at (1.28,0.12) {8};
+  \node[dtz txt, anchor=south] at (1.75,0.04) {data};
+  \draw[dtz bus] (CPU-data) -- (2.5,0) -- (2.5,0.6);
+  \draw[dtz wire] (2.5,0.6) -- (2.65,0.75) -- (FF1-d);
+  \node[dtz txt, anchor=south] at (3.975,0.79) {[1]};
+  \draw[dtz bus] (CPU-data) -- (2.5,0) -- (2.5,-2.35);
+  \draw[dtz bus] (2.5,-2.35) -- (2.65,-2.5) -- (U2-nib);
+  \node[dtz txt, anchor=south] at (3.595,-2.46) {[7:4]};
+  \draw[dtz wire] (R0-q) -- (13.35,3.5) -- (13.5,3.35);
+  \draw[dtz bus] (13.5,3.35) -- (13.5,-0.75) -- (DST-d);
+  \node[dtz txt, anchor=south] at (12.025,3.54) {[0]};
+  \draw[dtz wire] (14.72,-0.87) -- ++(0.16,0.24);
+  \node[dtz txt, anchor=south] at (14.88,-0.63) {4};
+  \node[dtz txt, anchor=south] at (14.25,-0.71) {status};
+  \draw[dtz wire] (R1-q) -- (13.35,0.5) -- (13.5,0.35);
+  \draw[dtz bus] (13.5,0.35) -- (13.5,-0.75) -- (DST-d);
+  \node[dtz txt, anchor=south] at (12.025,0.54) {[1]};
+  \draw[dtz wire] (R2-q) -- (13.35,-2.5) -- (13.5,-2.35);
+  \draw[dtz bus] (13.5,-2.35) -- (13.5,-0.75) -- (DST-d);
+  \node[dtz txt, anchor=south] at (12.025,-2.46) {[2]};
+  \draw[dtz wire] (R3-q) -- (13.35,-5.5) -- (13.5,-5.35);
+  \draw[dtz bus] (13.5,-5.35) -- (13.5,-0.75) -- (DST-d);
+  \node[dtz txt, anchor=south] at (12.025,-5.46) {[3]};
+  \draw[dtz bus, draw={rgb,255:red,124;green,58;blue,237}] (S-o) -- (3.25,-12) -- (3.25,-7.65);
+  \draw[dtz wire, draw={rgb,255:red,124;green,58;blue,237}] (3.25,-7.65) -- (3.4,-7.5) -- (P0-d);
+  \node[dtz txt, anchor=south] at (4.975,-7.46) {[7]};
+  \draw[dtz wire, draw={rgb,255:red,124;green,58;blue,237}] (1.12,-12.12) -- ++(0.16,0.24);
+  \node[dtz txt, anchor=south] at (1.28,-11.88) {W};
+  \draw[dtz bus, draw={rgb,255:red,124;green,58;blue,237}] (S-o) -- (3.25,-12) -- (3.25,-10.65);
+  \draw[dtz wire, draw={rgb,255:red,124;green,58;blue,237}] (3.25,-10.65) -- (3.4,-10.5) -- (P1-d);
+  \node[dtz txt, anchor=south] at (4.975,-10.46) {[6]};
+  \draw[dtz bus, draw={rgb,255:red,124;green,58;blue,237}] (S-o) -- (3.25,-12) -- (3.25,-13.35);
+  \draw[dtz wire, draw={rgb,255:red,124;green,58;blue,237}] (3.25,-13.35) -- (3.4,-13.5) -- (P2-d);
+  \node[dtz txt, anchor=south] at (4.975,-13.46) {[5]};
+  \draw[dtz bus, draw={rgb,255:red,124;green,58;blue,237}] (S-o) -- (3.25,-12) -- (3.25,-16.35);
+  \draw[dtz wire, draw={rgb,255:red,124;green,58;blue,237}] (3.25,-16.35) -- (3.4,-16.5) -- (P3-d);
+  \node[dtz txt, anchor=south] at (4.975,-16.46) {[4]};
+  \draw[dtz wire] (m0-p) -- (10,-7) -- (10,-10.5) -- (11.85,-10.5) -- (12,-10.65);
+  \draw[dtz bus] (12,-10.65) -- (T-cfg);
+  \node[dtz txt, anchor=south] at (9.275,-6.96) {[0]};
+  \draw[dtz wire] (11.92,-10.92) -- ++(0.16,0.24);
+  \node[dtz txt, anchor=west] at (12.1,-10.68) {2};
+  \draw[dtz wire] (m1-p) -- (11.85,-8) -- (12,-8.15);
+  \draw[dtz bus] (12,-8.15) -- (T-cfg);
+  \node[dtz txt, anchor=south] at (9.275,-7.96) {[1]};
+  \fill[dtz dot] (2.5,0) circle[radius=1.4pt];
+  \fill[dtz dot] (13.5,-0.75) circle[radius=1.4pt];
+  \fill[dtz dot] (3.25,-12) circle[radius=1.4pt];
+\end{tikzpicture}
+\end{document}
