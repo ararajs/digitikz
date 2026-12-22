@@ -33,11 +33,21 @@
   #cv.panning{cursor:grabbing}
   #status{position:absolute;left:8px;bottom:6px;font:11px ui-monospace,Consolas,monospace;color:var(--mute);background:var(--chip);padding:2px 6px;border-radius:4px;pointer-events:none}
   #hint{position:absolute;right:8px;bottom:6px;font-size:11px;color:var(--mute);background:var(--chip);padding:2px 6px;border-radius:4px;pointer-events:none}
-  @media (max-width:1150px){#side{width:340px!important}#palette{width:128px!important}.tile svg{height:28px!important}#hint{display:none}}
-  #side{width:470px;display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--panel)}
+  #side{width:var(--sideW,470px)}
+  @media (max-width:1150px){#side{width:var(--sideW,340px)}#palette{width:128px!important}.tile svg{height:28px!important}#hint{display:none}}
+  #side{flex:none;max-width:75vw;min-width:0;display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--panel)}
   .bar{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid var(--line);font-size:12px;color:var(--mute)}
+  #side>*{flex-shrink:0}
+  #side .bar{flex-wrap:wrap}
+  /* Drag bars between the panels; double-click puts the default size back. */
+  .split{background:var(--line);touch-action:none;position:relative;z-index:2}
+  .split:hover,.split.on{background:var(--acc)}
+  .split.v{flex:none;width:5px;cursor:col-resize}
+  .split.h{height:5px;cursor:row-resize}
+  #side.sized #edWrap{flex:1 1 0}
+  #side.sized #out{flex:0 1 var(--outH)}
   .bar b{color:var(--ink);font-weight:600}
-  #edWrap{position:relative;flex:1 1 55%;min-height:120px;overflow:hidden;border-bottom:1px solid var(--line)}
+  #edWrap{position:relative;flex:1 1 55%;min-height:80px;overflow:hidden;border-bottom:1px solid var(--line)}
   #hl,#ed{position:absolute;inset:0;margin:0;padding:8px 10px;font:12.5px/19px ui-monospace,Consolas,"Cascadia Mono",monospace;white-space:pre;tab-size:2;overflow:auto;border:0}
   #hl{pointer-events:none;color:var(--ink)}
   #ed{background:transparent;color:transparent;caret-color:var(--ink);resize:none;outline:none}
@@ -46,13 +56,13 @@
   #hl .ln.cur{background:var(--cur)}
   #hl .ln.bad{background:var(--bad);text-decoration:underline wavy var(--err) 1px;text-underline-offset:3px}
   .k{color:var(--k);font-weight:600}.s{color:var(--s)}.c{color:var(--mute);font-style:italic}.p{color:var(--p)}.o{color:var(--acc)}.id{color:var(--ink);font-weight:600}.pt{color:var(--pt)}
-  #errs{max-height:72px;overflow:auto;font-size:12px;border-bottom:1px solid var(--line)}
+  #errs{height:var(--errH,auto);max-height:var(--errH,110px);overflow:auto;font-size:12px;border-bottom:1px solid var(--line)}
   #errs div{padding:3px 10px;color:var(--err);cursor:pointer}
   #errs div:hover{background:var(--bad)}
   #errs .ok{color:#059669;cursor:default}
   #errs .w{color:#b45309}
   #hl .ln.warn{background:var(--warn)}
-  #out{flex:1 1 45%;min-height:100px;margin:0;padding:8px 10px;font:12px/18px ui-monospace,Consolas,monospace;white-space:pre;overflow:auto;border:0;resize:none;outline:none;background:var(--out);color:var(--outink)}
+  #out{flex:1 1 45%;min-height:60px;margin:0;padding:8px 10px;font:12px/18px ui-monospace,Consolas,monospace;white-space:pre;overflow:auto;border:0;resize:none;outline:none;background:var(--out);color:var(--outink)}
   #help{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:9}
   #help[hidden]{display:none}
   #stress{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:9}
@@ -133,6 +143,7 @@
     <div id="status"></div>
     <div id="hint">drag parts · drag port→port to wire · block corner to resize · R rotate · M mirror · dbl-click to label · Del to delete · wheel to zoom</div>
   </section>
+  <div class="split v" id="spSide" title="Drag to resize; double-click to reset"></div>
   <section id="side">
     <div id="style">
       <div class="bar" id="styleBar" title="Click to fold or unfold"><span id="styleFold">▾</span><b>Style</b> <span id="styleWhat"></span></div>
@@ -140,7 +151,9 @@
     </div>
     <div class="bar"><b>Source</b> (.dtz) <span class="sp"></span><span id="cnt"></span></div>
     <div id="edWrap"><pre id="hl"></pre><textarea id="ed" spellcheck="false" wrap="off" autocomplete="off"></textarea></div>
+    <div class="split h" id="spErr" title="Drag to resize the messages; double-click to reset"></div>
     <div id="errs"></div>
+    <div class="split h" id="spOut" title="Drag to resize the TikZ panel; double-click to reset"></div>
     <div class="bar"><b>TikZ</b>
       <button data-tab="pic" class="on">Picture</button>
       <button data-tab="tex">Standalone .tex</button>
@@ -166,7 +179,7 @@ dff  FF9 at (9,0) [mirror]                % data flows right-to-left; text stays
 <pre>block CORE at (0,0) "core" in:>clk,addr[0:31],wdata[31:0] out:rdata[31:0] top:irq[0:7]
 wire CPU.rdata[*] -> CORE.wdata[*]       % every port named rdata&lt;n&gt;, one wire each, matched in order
 wire CPU.d[0:7] -> CORE.addr[8:15]       % any equal-length ranges</pre>
-  Wide buses between two blocks get one lane per bit so the wires never draw on top of each other; top/bottom port names too long for their 0.5 spacing are written vertically. Without <code>size</code>, the block grows to fit its ports, their names and its name. With <code>size 3x2</code> (or after dragging its corner) it keeps that size and its name shrinks to fit, stepping down from small to footnote, script and tiny, then onto two lines; the layout check speaks up only if it still won't fit. <code>[font=tiny]</code> sets the name size yourself, <code>[ports=tiny]</code> the port names (default script), and <b>Fit to name</b> in the Style strip drops the size again.
+  Wide buses between two blocks get one lane per bit so the wires never draw on top of each other; top/bottom port names too long for their 0.5 spacing are written vertically. Without <code>size</code>, the block grows to fit its ports, their names and its name. With <code>size 3x2</code> (or after dragging its corner) it keeps that size and its name shrinks to fit (shifting slightly if the port names are uneven), stepping down from small to footnote, script and tiny, then onto two lines; the layout check speaks up only if it still won't fit. <code>[font=tiny]</code> sets the name size yourself, <code>[ports=tiny]</code> the port names (default script), and <b>Fit to name</b> in the Style strip drops the size again.
   <h4>Colours and dark mode</h4>
 <pre>dff R0 at (5,0.5) "q_reg" [edge=#7c3aed, fill=#c4b5fd, opacity=50]   % outline, fill, fill opacity 0–100 (glass)
 wire MX0.y -> R0.d [color=#7c3aed, opacity=70]                       % wire colour and line opacity 0–100</pre>
@@ -379,8 +392,8 @@ def('pad', { prefix: 'PAD', pic: 'pad', box: [-0.35, -0.175, 0, 0.175], ports: {
 // Rough TeX text width in cm: \scriptsize ('s') for port names, \small ('n') for labels.
 // Text sizes, named after LaTeX's: n \small (labels), f \footnotesize, s \scriptsize (port names), t \tiny.
 // px = canvas font size, k = width relative to \small, lh = line height in cm.
-const FONT = { n: { px: 12, tex: '\\small', k: 1, lh: 0.32 }, f: { px: 10.7, tex: '\\footnotesize', k: 0.89, lh: 0.29 },
-               s: { px: 9.5, tex: '\\scriptsize', k: 0.82, lh: 0.26 }, t: { px: 6.8, tex: '\\tiny', k: 0.57, lh: 0.2 } };
+const FONT = { n: { px: 12.65, tex: '\\small', k: 1, lh: 0.32 }, f: { px: 11.25, tex: '\\footnotesize', k: 0.89, lh: 0.29 },
+               s: { px: 9.84, tex: '\\scriptsize', k: 0.82, lh: 0.26 }, t: { px: 7.03, tex: '\\tiny', k: 0.57, lh: 0.2 } };
 const FONT_OF = { small: 'n', footnote: 'f', footnotesize: 'f', script: 's', scriptsize: 's', tiny: 't' };
 const FONT_NAME = { n: 'small', f: 'footnote', s: 'script', t: 'tiny' };
 function textW(s, sz) {
@@ -451,6 +464,16 @@ function labelFit(it, W, H) {
   if (it.w == null) return { sz: sizes[0] };                // grows to fit: never shrinks
   for (const sz of sizes) if (fits(sz, [s])) return { sz };
   for (const sz of sizes) { const l = split(sz); if (l && fits(sz, l)) return { sz, lines: l }; }
+  // Port names of different lengths leave the free space off-centre: shift the name a little to use it.
+  for (const sz of sizes) for (const lines of [[s], split(sz)]) {
+    if (!lines) continue;
+    const hw = Math.max(...lines.map(l => texW(l, sz))) / 2, hh = lines.length * FONT[sz].lh * 0.85 / 2 + 0.03;
+    if (hh + 0.02 > H / 2) continue;
+    let lo = -W / 2 + 0.1 + hw, hi = W / 2 - 0.1 - hw;
+    for (const o of obs) if (o[1] < hh && o[3] > -hh) { if (o[0] + o[2] < 0) lo = Math.max(lo, o[2] + 0.08 + hw); else hi = Math.min(hi, o[0] - 0.08 - hw); }
+    const dx = Math.min(Math.max(0, lo), hi);
+    if (lo <= hi && Math.abs(dx) <= W * 0.1) return { sz, dx, ...(lines.length > 1 ? { lines } : {}) };
+  }
   const last = sizes[sizes.length - 1];
   return { sz: last, lines: split(last) || undefined, over: true };
 }
@@ -484,7 +507,7 @@ function blockShape(it) {
   Tp.forEach((p, i) => { const x = -off(Tp.length, i); ports[p.n] = { x, y: H / 2, dir: 't' }; prims.push(vT ? { ...pt(p, x, H / 2 - 0.08, 'e'), rot: 90 } : pt(p, x, H / 2 - 0.08, 'n')); });
   Bp.forEach((p, i) => { const x = -off(Bp.length, i); ports[p.n] = { x, y: -H / 2, dir: 'b' }; prims.push(vB ? { ...pt(p, x, -H / 2 + 0.08, 'w'), rot: 90 } : pt(p, x, -H / 2 + 0.08, 's')); });
   const fit = labelFit(it, W, H);   // the name: shrunk or wrapped to fit a fixed size
-  prims.push({ ...lbl(0, 0, 'c', fit.sz), ...(fit.lines ? { lines: fit.lines } : {}) });
+  prims.push({ ...lbl(fit.dx || 0, 0, 'c', fit.sz), ...(fit.lines ? { lines: fit.lines } : {}) });
   return { prims, ports, box: [-W / 2, -H / 2, W / 2, H / 2], W, H };
 }
 const shapeOf = it => it._sh || (it._sh = buildShape(it));
@@ -1183,7 +1206,10 @@ function lint(model, routes) {
     // A fixed size must fit the ports; the name shrinks or wraps to fit, and is flagged only if it still can't.
     const n = blockNeed(it, true);
     if (it.w < n.w - 1e-6 || it.h < n.h - 1e-6) W.push({ line: it.line, msg: `${it.id} is too small for its port names: use at least size ${fmt(Math.max(it.w, n.w))}x${fmt(Math.max(it.h, n.h))}, set ports=tiny, or remove size to auto-fit` });
-    else if (labelFit(it, it.w, it.h).over) W.push({ line: it.line, msg: `the name of ${it.id} doesn't fit${it.font ? ` at font=${FONT_NAME[it.font]}` : ', even at tiny size on two lines'}: make it larger, shorten the name${it.font ? ', or drop font=' : ''}, or remove size to auto-fit` });
+    else if (it.font && labelFit(it, it.w, it.h).over) {
+      const f = labelFit({ ...it, font: null }, it.w, it.h);
+      W.push({ line: it.line, msg: `the name of ${it.id} runs into its port names or edge at font=${FONT_NAME[it.font]}: ${f.over ? 'make the block larger or shorten the name' : `make the block larger, or set Name to auto (${FONT_NAME[f.sz]}${f.lines ? ' on two lines' : ''} fits)`}` });
+    } else if (labelFit(it, it.w, it.h).over) W.push({ line: it.line, msg: `the name of ${it.id} doesn't fit, even at tiny size: make it larger, shorten the name, or remove size to auto-fit` });
   }
   for (const r of routes.wires) if (r.lab && r.lab.score >= 20)
     W.push({ line: r.w.line, msg: `no clear spot for net label "${r.w.label}": give the wire a longer straight run, or try [label=start|mid|end]` });
@@ -1432,6 +1458,8 @@ function svgText(s, x, y, a, sz, extra = '', fill = PAINT.fg) {
   const db = a.includes('n') ? 'hanging' : a.includes('s') ? 'auto' : 'central';
   const dy = a.includes('s') ? -1.5 : a.includes('n') ? 1 : 0;
   const fs = (FONT[sz] || FONT.s).px;
+  // Browser fonts are narrower or wider than LaTeX's: set the text to the width it has in the PDF.
+  if (s && !/[$\\]/.test(s)) extra += ` textLength="${fmt(texW(s, FONT[sz] ? sz : 's') * S)}" lengthAdjust="spacingAndGlyphs"`;
   return `<text x="${fmt(x)}" y="${fmt(y + dy)}" text-anchor="${ta}" dominant-baseline="${db}" font-size="${fs}" font-family="Latin Modern Roman, CMU Serif, Cambria, Georgia, serif" fill="${fill}" ${extra}>${escH(disp(s))}</text>`;
 }
 function primsSVG(prims, label, st = {}) {
@@ -2117,6 +2145,33 @@ function wireBlockTextRows(it) {
   $('#pFont').onchange = e => setOpt('font', e.target.value === 'auto' ? null : e.target.value);
   $('#pPorts').onchange = e => setOpt('ports', e.target.value === 'script' ? null : e.target.value);
   if ($('#pFitName')) $('#pFitName').onclick = () => { patchLine(it.line, removeSize); commitNow(); propsFor = null; renderSVG(); };
+}
+// Drag bars: sidebar width, messages height, TikZ height. Sizes are remembered.
+{
+  const side = $('#side'), KEY = 'digitikz.panels';
+  let sz = {}; try { sz = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+  const apply = () => {
+    for (const [k, v] of [['--sideW', sz.side], ['--errH', sz.err], ['--outH', sz.out]]) v > 0 ? side.style.setProperty(k, v + 'px') : side.style.removeProperty(k);
+    side.classList.toggle('sized', sz.out > 0);
+  };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(sz)); } catch (e) {} };
+  const h = s => $(s).getBoundingClientRect().height, clamp = (v, a, b) => Math.round(Math.max(a, Math.min(b, v)));
+  const bar = (id, key, start, max, min) => {
+    const el = $(id); let d = null;
+    el.addEventListener('pointerdown', ev => {
+      ev.preventDefault(); el.setPointerCapture(ev.pointerId); el.classList.add('on');
+      if (key !== 'side') sz.out = Math.round(h('#out'));          // only the Source box gives or takes the space
+      d = { p: key === 'side' ? ev.clientX : ev.clientY, s: start(), m: max() };
+    });
+    el.addEventListener('pointermove', ev => { if (d) { sz[key] = clamp(d.s - ((key === 'side' ? ev.clientX : ev.clientY) - d.p), min, d.m); apply(); } });
+    const end = () => { if (d) { d = null; el.classList.remove('on'); save(); } };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+    el.addEventListener('dblclick', () => { delete sz[key]; apply(); save(); });
+  };
+  bar('#spSide', 'side', () => side.getBoundingClientRect().width, () => innerWidth * 0.75, 280);
+  bar('#spErr', 'err', () => h('#errs'), () => h('#errs') + h('#edWrap') - 80, 26);
+  bar('#spOut', 'out', () => h('#out'), () => h('#out') + h('#edWrap') - 80, 60);
+  apply();
 }
 // The Style strip in the sidebar: its title names the selection; folding keeps just the title.
 function renderProps() {
