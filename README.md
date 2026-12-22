@@ -41,12 +41,17 @@ wire R[*].q -> Q[*]
 
 <img alt="4-bit mux and register slice" src="docs/bit-slice.svg" width="420">
 
-A bus can split into single wires, and single wires can join into a bus. Put the bit number on the single wire's end:
+Wires get a small arrow at the input they drive, worked out from the ports. In-out connections like pads don't get one.
+
+A bus can split into single wires, and single wires can join into a bus. They only get bit numbers if you add them:
 
 ```
+wire CPU.data -> FF0.d, FF1.d [bus=8, split]
+wire FF0.q, FF1.q -> CPU.status [bus=2]
 wire CPU.data -> FF0.d<0>, FF1.d<1>, U2.nib<7:4> [bus=8]
-wire R[*].q<*> -> CPU.status [bus=4]
 ```
+
+To move or resize several things together, drag a box around them on the canvas.
 
 ## Getting started
 
