@@ -1724,13 +1724,24 @@ function svgText(s, x, y, a, sz, extra = '', fill = PAINT.fg) {
   const bar = extra.includes("text-decoration"), top = up + (bar ? 0.23 : 0);
   extra = extra.replace(/ ?text-decoration="overline"/, "");
   const dy = a.includes('s') ? -sep - dn * fs : a.includes('n') ? sep + top * fs : (top - dn) / 2 * fs;
-  // LaTeX draws \_ as a short thin rule on the baseline, about half the font's own underscore.
-  const us = `<tspan font-size="${fmt(fs * 0.55)}" stroke="${fill}" stroke-width="0.35">_</tspan>`;
   const w = texW(s, k) * S, x0 = ta === "start" ? x : ta === "end" ? x - w : x - w / 2, by = y + dy - (up + 0.2) * fs;
   const over = bar ? `<path d="M${fmt(x0)} ${fmt(by)}h${fmt(w)}" fill="none" stroke="${fill}" stroke-width="0.6" ${(/transform="[^"]*"/.exec(extra) || [""])[0]}/>` : "";
-  // The font already has LaTeX's widths; this only evens out spaces and any substitute font.
-  if (s && !/[$\\]/.test(s)) extra += ` textLength="${fmt(texW(s, k) * S)}" lengthAdjust="spacing"`;
-  return `<text x="${fmt(x)}" y="${fmt(y + dy)}" text-anchor="${ta}" font-size="${fs}" font-family="dtz-${k}, Latin Modern Roman, CMU Serif, Cambria, Georgia, serif" fill="${fill}" ${extra}>${escH(d).replace(/_/g, us)}</text>${over}`;
+  // Each underscore-free piece is its own <text>, placed by its LaTeX width, and \_ is drawn as the short rule
+  // LaTeX uses (0.3em wide, 0.4pt thick, 0.06em in). Nesting it as a smaller <tspan> comes out garbled on iOS.
+  // textLength only evens out spaces and any substitute font.
+  const exact = !/[$\\]/.test(s), tf = (/transform="[^"]*"/.exec(extra) || [""])[0], base = y + dy;
+  let o = '', cx = x0;
+  for (const piece of d.match(/_|[^_]+/g) || []) {
+    const pw = texW(piece, k) * S;
+    if (piece === '_') o += `<path d="M${fmt(cx + 0.06 * fs)} ${fmt(base - 0.28)}h${fmt(0.3 * fs)}" fill="none" stroke="${fill}" stroke-width="0.56" ${tf}/>`;
+    else {
+      const t = piece.trim(), lead = texW(piece.slice(0, piece.length - piece.trimStart().length), k) * S, tw = texW(t, k) * S;
+      const whole = piece === d, px = whole ? x : cx + lead;
+      if (t) o += `<text x="${fmt(px)}" y="${fmt(base)}" text-anchor="${whole ? ta : 'start'}" font-size="${fs}" font-family="dtz-${k}, Latin Modern Roman, CMU Serif, Cambria, Georgia, serif" fill="${fill}" ${extra}${exact ? ` textLength="${fmt(tw)}" lengthAdjust="spacing"` : ''}>${escH(t)}</text>`;
+    }
+    cx += pw;
+  }
+  return o + over;
 }
 function primsSVG(prims, label, st = {}) {
   let o = '';
