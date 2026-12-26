@@ -64,3 +64,9 @@ Everything else, like port ranges, arrays, colours, rotating parts and dark mode
 ## Testing
 
 The editor has a built-in stress test for very large blocks and buses. Add `#stress` to the end of the page address to run it. The `tikz_test` folder has LaTeX files that should all compile with `pdflatex`.
+
+## License
+
+[MIT](LICENSE). Copyright (c) 2026 Aravind (ararajs).
+
+The Latin Modern Roman fonts embedded in `digitikz.html` are from the GUST e-foundry and stay under the GUST Font License.
