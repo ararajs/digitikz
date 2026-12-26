@@ -67,6 +67,6 @@ The editor has a built-in stress test for very large blocks and buses. Add `#str
 
 ## License
 
-[MIT](LICENSE). Copyright (c) 2026 Aravind (ararajs).
+[MIT](LICENSE). Copyright (c) 2026 Aravind Raj Swaminathan (ararajs).
 
 The Latin Modern Roman fonts embedded in `digitikz.html` are from the GUST e-foundry and stay under the GUST Font License.
