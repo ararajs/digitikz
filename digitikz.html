@@ -1198,6 +1198,7 @@ function computeRoutes(model) {
     out.push({ w, pts, tk, trunk });
   }
   avoidParts(model, out);
+  spreadTrunks(model, out);
   splitTaps(out);
   placeArrows(model, out);
   autoDots.push(...netDots(out));
@@ -1253,6 +1254,74 @@ function avoidParts(model, out) {
     if (!pts || routeHit(w, pts, boxes)) continue;     // no clean way round: keep it (the layout check says so)
     r.pts = pts; r.trunk = null;
     r.tk = E[0].tikz + pts.slice(1, -1).map(p => ` -- ${P2(p[0], p[1])}`).join('') + ` -- ${E[1].tikz}`;
+  }
+}
+// How two wires of different nets get in each other's way: 'over' when they run along the same line,
+// 'corner' when one of them turns exactly on the other, so they read as joined or swapped.
+// A plain crossing is fine, and so is a wire that ends on another one.
+function wireClash(A, B) {
+  const EPS = 0.02, eq = (a, b) => Math.abs(a - b) < EPS;
+  for (let i = 1; i < A.length; i++) for (let j = 1; j < B.length; j++) {
+    const a = A[i - 1], b = A[i], c = B[j - 1], d = B[j];
+    for (const ax of [0, 1]) {
+      const o = 1 - ax; if (!eq(a[o], b[o]) || !eq(c[o], d[o]) || !eq(a[o], c[o])) continue;
+      if (Math.min(Math.max(a[ax], b[ax]), Math.max(c[ax], d[ax])) - Math.max(Math.min(a[ax], b[ax]), Math.min(c[ax], d[ax])) > EPS) return 'over';
+    }
+  }
+  const isEnd = (p, X) => [X[0], X[X.length - 1]].some(e => eq(e[0], p[0]) && eq(e[1], p[1]));
+  const on = (p, a, b) => p[0] > Math.min(a[0], b[0]) - EPS && p[0] < Math.max(a[0], b[0]) + EPS && p[1] > Math.min(a[1], b[1]) - EPS && p[1] < Math.max(a[1], b[1]) + EPS
+    && Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) < EPS * dist2(a, b);
+  for (const [X, Y] of [[A, B], [B, A]]) for (let i = 1; i < X.length - 1; i++) {
+    if (isEnd(X[i], Y)) continue;
+    for (let j = 1; j < Y.length; j++) if (on(X[i], Y[j - 1], Y[j])) return 'corner';
+  }
+  return null;
+}
+const ptsBox = P => [Math.min(...P.map(p => p[0])), Math.min(...P.map(p => p[1])), Math.max(...P.map(p => p[0])), Math.max(...P.map(p => p[1]))];
+const boxesMeet = (a, b, m) => a[0] <= b[2] + m && b[0] <= a[2] + m && a[1] <= b[3] + m && b[1] <= a[3] + m;
+// Wires from different parts can pick the same x for their vertical run, and then overlap or meet at a
+// corner. Move one of them sideways (its whole fanout together) to the nearest clear x. Wires the user
+// pinned stay put, and a diagram without a clash is left exactly as it was.
+function spreadTrunks(model, out) {
+  const all = model.items.filter(i => i.kind === 'part').map(it => ({ it, box: absBox(it) }));
+  const info = new Map(), look = pts => { const P = cleanPath(pts); return { P, box: ptsBox(P) }; };
+  for (const r of out) info.set(r, look(r.pts));
+  const clash = (r, me, o) => { const u = info.get(o); return boxesMeet(me.box, u.box, 0.02) && !sameNet(r.w, o.w) ? wireClash(me.P, u.P) : null; };
+  const vert = P => { const V = []; for (let i = 1; i < P.length; i++) if (Math.abs(P[i][0] - P[i - 1][0]) < 1e-6) V.push([P[i][0], Math.min(P[i][1], P[i - 1][1]), Math.max(P[i][1], P[i - 1][1])]); return V; };
+  const horz = P => { const H = []; for (let i = 1; i < P.length; i++) if (Math.abs(P[i][1] - P[i - 1][1]) < 1e-6) H.push([P[i][1], Math.min(P[i][0], P[i - 1][0]), Math.max(P[i][0], P[i - 1][0])]); return H; };
+  const cross = (A, B) => { let n = 0; for (const [V, H] of [[vert(A), horz(B)], [vert(B), horz(A)]]) for (const v of V) for (const h of H) if (h[0] > v[1] && h[0] < v[2] && v[0] > h[1] && v[0] < h[2]) n++; return n; };
+  const close = (A, B) => { const W = vert(B); let n = 0; for (const v of vert(A)) for (const w of W) if (Math.abs(v[0] - w[0]) < CLEAR - 1e-6 && Math.min(v[2], w[2]) - Math.max(v[1], w[1]) > 0.02) n++; return n; };
+  const moves = r => r.trunk && r.trunk.axis === 'x' && !r.trunk.spine && r.w.ends.length === 2 && !r.w.opts.route && r.w.opts.x == null;
+  for (let pass = 0, budget = 200; pass < 3; pass++) {
+    let moved = false; const done = new Set();
+    for (const r0 of out) {
+      if (!moves(r0) || done.has(r0) || !budget) continue;
+      if (!out.some(o => o !== r0 && clash(r0, info.get(r0), o))) continue;
+      const net = out.filter(o => netOf(o.w) === netOf(r0.w)), tx = r0.pts[r0.trunk.a][0];
+      if (net.some(o => o.w.opts.x != null)) continue;                 // pinned by a drag
+      const grp = net.filter(o => moves(o) && Math.abs(o.pts[o.trunk.a][0] - tx) < 1e-6); grp.forEach(o => done.add(o));
+      const rest = out.filter(o => !grp.includes(o)), at = x => grp.map(o => { const [P, Q] = o.w.ends, s = seg(P, Q, null, x - P.x, o.w.opts); return { o, s, ...look([[P.x, P.y], ...s.pts]) }; });
+      const cost = L => {
+        let c = 0;
+        for (const m of L) {
+          if (routeHit(m.o.w, m.P, all.filter(b => !crossesOk(m.o.w, b.it)))) c += 1000;
+          for (const o of rest) { const u = info.get(o); if (sameNet(m.o.w, o.w) || !boxesMeet(m.box, u.box, CLEAR)) continue; c += (wireClash(m.P, u.P) ? 1000 : 0) + 20 * close(m.P, u.P) + 10 * cross(m.P, u.P); }
+        }
+        return c;
+      };
+      const lo = Math.max(...grp.map(o => Math.min(o.w.ends[0].x, o.w.ends[1].x))) + GRID, hi = Math.min(...grp.map(o => Math.max(o.w.ends[0].x, o.w.ends[1].x))) - GRID;
+      budget--;
+      const now = cost(at(tx)); let best = null;
+      for (let k = 1; k <= 24; k++) for (const s of [1, -1]) {
+        const x = tx + s * k * GRID / 2; if (x < lo - 1e-6 || x > hi + 1e-6) continue;
+        const L = at(x), c = cost(L) + k * GRID / 2 + (k % 2 ? 2 : 0);    // prefer staying on the grid
+        if (!best || c < best.c - 1e-9) best = { c, L };
+      }
+      if (!best || Math.floor(best.c / 1000) >= Math.floor(now / 1000)) continue;     // no better place: the layout check says so
+      for (const { o, s } of best.L) { o.pts = [[o.w.ends[0].x, o.w.ends[0].y], ...s.pts]; o.tk = o.w.ends[0].tikz + s.tk; info.set(o, look(o.pts)); }
+      moved = true;
+    }
+    if (!moved) break;
   }
 }
 function detour(P, Q, boxes, others) {
@@ -1390,6 +1459,13 @@ function lint(model, routes) {
     if (!hz && !vt) continue;
     const lo = Math.max(Math.min(s.a[ax], s.b[ax]), Math.min(t.a[ax], t.b[ax])), hi = Math.min(Math.max(s.a[ax], s.b[ax]), Math.max(t.a[ax], t.b[ax]));
     if (hi - lo > 0.01) { reported.add(k); W.push({ line: t.line, msg: `wire runs on top of the wire on line ${s.line + 1}` }); }
+  }
+  // Different nets that meet at a corner: nothing overlaps, but they read as joined or swapped.
+  const paths = routes.wires.map(r => { const P = cleanPath(r.pts); return { w: r.w, P, box: ptsBox(P) }; });
+  for (let i = 0; i < paths.length; i++) for (let j = i + 1; j < paths.length; j++) {
+    const s = paths[i], t = paths[j], k = s.w.line + ':' + t.w.line;
+    if (reported.has(k) || !boxesMeet(s.box, t.box, 0.02) || sameNet(s.w, t.w) || wireClash(s.P, t.P) !== 'corner') continue;
+    reported.add(k); W.push({ line: t.w.line, msg: `wire meets the wire on line ${s.w.line + 1} at a corner, so they look joined: drag one of them aside, or set x=` });
   }
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
     const A = boxes[i], B = boxes[j];
@@ -2940,6 +3016,9 @@ const STRESS_CASES = (() => {
   C.push({ name: '16 wires joined, not numbered', src: [blk('A', 0, 0, 'src', 'out:o[0:15]'), blk('B', 10, 0, 'dst', 'in:i'), 'wire A.o[*] -> B.i [bus=16]'].join('\n'),
     check: (m, r) => r.wires.length === 16 && r.wires.every(w => w.tap && w.w.join && !w.bit) ? [] : ['expected 16 joined wires without numbers'] });
   C.push({ name: 'warn: one bit driven twice', src: [blk('A', 0, 0, 'a', 'out:o[0:1]'), blk('B', 8, 0, 'b', 'in:i'), 'wire A.o0<3>, A.o1<3> -> B.i'].join('\n'), expectWarn: /two drivers/ });
+  const three = (x = ['', '', '']) => ['buf L0 at (0,2)', 'buf L1 at (0,1)', 'buf L2 at (0,0)', 'block B at (12.25,0.25) "regs" in:a,b,c,>ck size 4x4', ...x.map((o, i) => `wire L${i}.y -> B.${'abc'[i]}${o}`)].join('\n');
+  C.push({ name: 'wires from different parts keep apart', src: three() });
+  C.push({ name: 'warn: two wires meet at a corner', src: three([' [x=6]', ' [x=6]', '']), expectWarn: /at a corner/ });
   C.push({ name: 'error: duplicate port name', src: blk('B', 0, 0, 'x', 'in:a,b,a out:y'), expectError: /listed twice/ });
   C.push({ name: 'error: bus widths differ', src: [blk('A', 0, 0, 'a', 'out:o[0:3]'), blk('B', 8, 0, 'b', 'in:i[0:2]'), 'wire A.o[0:3] -> B.i[0:2]'].join('\n'), expectError: /range sizes differ/ });
   C.push({ name: 'error: range past the last port', src: [blk('A', 0, 0, 'a', 'out:o[0:63]'), blk('B', 8, 0, 'b', 'in:i[0:70]'), 'wire A.o[0:70] -> B.i[0:70]'].join('\n'), expectError: /no port "o64"/ });
