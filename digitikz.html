@@ -202,6 +202,7 @@ mux2 MX0 at (2,1)
 pll  PLL0 at (0,-2)
 block ALU at (8,1) "ALU" in:a,b,>clk out:y top:op bot:flag size 3x2
 mux2 MX1 at (6,0) [rot=90]                % turn 90° counter-clockwise (also 180, 270); add mirror to flip left-right
+nand2 G0 at (9,3) [scale=1.5]             % any part can be bigger or smaller, 0.5 to 5; its pins stay on the grid
 dff  FF9 at (9,0) [mirror]                % data flows right-to-left; text stays upright</pre>
   Block ports are listed per side. A range with a parameter, like <code>d[DATA_W-1:0]</code>, is one bus port, wired as <code>.d</code> and labelled in full. A leading <code>&gt;</code> marks a clock input (draws the triangle), and a leading <code>~</code> draws a bar over the name for an active-low pin. <code>~rst</code> is still wired as <code>.rst</code>, and the two work together, as in <code>&gt;~clk</code>. Ranges make wide blocks short to write:
 <pre>block CORE at (0,0) "core" in:>clk,addr[0:31],wdata[31:0] out:rdata[31:0] top:irq[0:7]
@@ -279,6 +280,7 @@ dot (3,1)</pre>
     <tr><td>Select a wire, drag an end handle onto a port</td><td>re-connect that end</td></tr>
     <tr><td>Select a block, drag its corner handle</td><td>resize it (writes <code>size WxH</code>, in steps of 0.5)</td></tr>
     <tr><td>Select an <code>in</code>, <code>out</code> or <code>pad</code>, drag its corner handle</td><td>resize it, as in <code>in clk at (0,0) size 1x0.5</code>. The pin stays where it is, so its wires don't move</td></tr>
+    <tr><td>Select any other part, drag its corner handle</td><td>make it bigger or smaller (writes <code>[scale=1.5]</code>, in steps of 25%)</td></tr>
     <tr><td>Double-click part / text</td><td>edit label</td></tr>
     <tr><td>Del / Backspace</td><td>delete the selection (and wires attached to a part)</td></tr>
     <tr><td>Ctrl+C, Ctrl+X, Ctrl+V</td><td>copy, cut and paste the selection, with the wires between its parts. It pastes at the mouse, or in the nearest free space, and names already in use get a new number. A wire copied on its own pastes loose: drag its ends onto ports. The clipboard holds plain source lines, so it also works between tabs and in the source box</td></tr>
@@ -337,6 +339,9 @@ function def(name, o) {
 }
 
 /* ---------- logic gates (generated) ---------- */
+const M0 = M, L0 = L, C0 = C, ln0 = ln, circ0 = circ, lbl0 = lbl;
+// Where a pin row at c goes when its part is drawn k times as big: the nearest 0.25 grid line, never onto the middle.
+const gridRow = (c, k) => k === 1 || !c ? c : Math.sign(c) * Math.max(GRID, Math.round(Math.abs(c) * k / GRID + 1e-9) * GRID);
 function bz(a, b, c, d, t) { const u = 1 - t; return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d; }
 function xAtY(p0, s, y) {
   const f = t => bz(p0[1], s[2], s[4], s[6], t), inc = f(1) > f(0);
@@ -344,8 +349,10 @@ function xAtY(p0, s, y) {
   for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if ((f(m) < y) === inc) lo = m; else hi = m; }
   return Math.round(bz(p0[0], s[1], s[3], s[5], (lo + hi) / 2) * 1000) / 1000;
 }
-function gate(kind, n) {
-  const h = n === 2 ? 0.5 : 0.75, ys = n === 2 ? [0.25, -0.25] : [0.5, 0, -0.5];
+// k = size: the outline scales, and the inputs move to the nearest grid rows.
+function gate(kind, n, k = 1) {
+  const by = f => (...a) => f(...a.map(v => v * k)), [M, L, C, ln, circ, lbl] = [by(M0), by(L0), by(C0), by(ln0), by(circ0), (x, y, a, s) => lbl0(x * k, (y - 0.05) * k + 0.05, a, s)];
+  const h = n === 2 ? 0.5 : 0.75, row = n === 2 ? 0.25 : 0.5, r = gridRow(row, k) / k, ys = n === 2 ? [r, -r] : [r, 0, -r], X = (p, c, y) => xAtY(p.map(v => v * k), c, y * k) / k;
   const neg = /^(nand|nor|xnor)$/.test(kind);
   const base = { nand: 'and', nor: 'or', xnor: 'xor' }[kind] || kind;
   const prims = [], ports = {};
@@ -356,19 +363,19 @@ function gate(kind, n) {
   } else {
     const bc = C(-0.3, -h * 0.5, -0.3, h * 0.5, -0.5, h);
     prims.push(path(M(-0.5, h), C(0, h, 0.3, h * 0.8, 0.55, 0), C(0.3, -h * 0.8, 0, -h, -0.5, -h), bc, Z));
-    tip = 0.55; back = y => xAtY([-0.5, -h], bc, y);
+    tip = 0.55; back = y => X([-0.5, -h], bc, y);
     if (base === 'xor') {
       const bc2 = C(-0.4, -h * 0.5, -0.4, h * 0.5, -0.62, h);
       prims.push(path(M(-0.62, -h), bc2));
-      back = y => xAtY([-0.62, -h], bc2, y);
+      back = y => X([-0.62, -h], bc2, y);
     }
   }
-  ys.forEach((y, i) => { prims.push(ln(-0.75, y, back(y), y)); ports['abc'[i]] = [-0.75, y, 'l']; });
+  ys.forEach((y, i) => { prims.push(ln(-0.75, y, back(y), y)); ports['abc'[i]] = [-0.75 * k, y * k, 'l']; });
   if (neg) { prims.push(circ(tip + 0.07, 0, 0.07)); prims.push(ln(tip + 0.14, 0, 0.75, 0)); }
   else prims.push(ln(tip, 0, 0.75, 0));
-  ports.y = [0.75, 0, 'r'];
+  ports.y = [0.75 * k, 0, 'r'];
   prims.push(lbl(0, h + 0.05, 's', 's'));
-  return { prefix: 'G', box: [-0.75, -h, 0.75, h], prims, ports };
+  return { prefix: 'G', minK: 0.75, gen: k => gate(kind, n, k), box: [-0.75 * k, -h * k, 0.75 * k, h * k], prims, ports };
 }
 for (const k of ['and', 'or', 'xor', 'nand', 'nor', 'xnor']) def(k + '2', gate(k, 2));
 for (const k of ['and', 'or', 'nand', 'nor']) def(k + '3', gate(k, 3));
@@ -403,11 +410,11 @@ def('regfile', { prefix: 'RF', box: [-1.25, -1.25, 1.25, 1.25], ports: { wa: [-1
   prims: [rect(-1.25, -1.25, 1.25, 1.25), rect(-0.25, -0.6, 0.35, 0.6), ln(-0.25, 0.3, 0.35, 0.3), ln(-0.25, 0, 0.35, 0), ln(-0.25, -0.3, 0.35, -0.3),
     txt('WA', -1.15, 0.75, 'w'), txt('WD', -1.15, 0.25, 'w'), txt('WE', -1.15, -0.25, 'w'), txt('RA', -1.15, -0.75, 'w'), txt('RD', 1.15, 0, 'e'),
     path(M(-0.15, -1.25), L(0, -1.05), L(0.15, -1.25)), lbl(0, 1.3)] });
-// Adder / ALU: the classic notched trapezoid. ci enters the top, op the bottom.
+// Adder / ALU: the classic notched trapezoid. ci enters the top, op the bottom, half-way along a slanted edge (slope).
 const NOTCH = () => path(M(-0.6, 1.25), L(0.6, 0.5), L(0.6, -0.5), L(-0.6, -1.25), L(-0.6, -0.35), L(-0.35, 0), L(-0.6, 0.35), Z);
-def('adder', { prefix: 'ADD', box: [-0.6, -1.25, 0.6, 1.25], ports: { a: [-0.6, 0.75, 'l'], b: [-0.6, -0.75, 'l'], y: [0.6, 0, 'r'], ci: [0, 0.875, 't'] },
+def('adder', { prefix: 'ADD', slope: { ci: [1.25, 0.5] }, box: [-0.6, -1.25, 0.6, 1.25], ports: { a: [-0.6, 0.75, 'l'], b: [-0.6, -0.75, 'l'], y: [0.6, 0, 'r'], ci: [0, 0.875, 't'] },
   prims: [NOTCH(), txt('+', 0.15, 0, 'c', 'n'), lbl(0, 1.3)] });
-def('alu', { prefix: 'ALU', box: [-0.6, -1.25, 0.6, 1.25], ports: { a: [-0.6, 0.75, 'l'], b: [-0.6, -0.75, 'l'], y: [0.6, 0, 'r'], op: [0, -0.875, 'b'] },
+def('alu', { prefix: 'ALU', slope: { op: [-1.25, -0.5] }, box: [-0.6, -1.25, 0.6, 1.25], ports: { a: [-0.6, 0.75, 'l'], b: [-0.6, -0.75, 'l'], y: [0.6, 0, 'r'], op: [0, -0.875, 'b'] },
   prims: [NOTCH(), txt('ALU', 0.15, 0, 'c', 's'), lbl(0, 1.3)] });
 // Comparator: the label is the relation, e.g. "$<$" (default "=").
 def('cmp', { prefix: 'CMP', def: '$=$', box: [-0.5, -0.75, 0.5, 0.75], ports: { a: [-0.5, 0.25, 'l'], b: [-0.5, -0.25, 'l'], y: [0.5, 0, 'r'] },
@@ -454,9 +461,46 @@ def('in', { prefix: 'in', pic: 'inpin', ...IO.in(...IO_SIZE.in) });
 def('out', { prefix: 'out', pic: 'outpin', ...IO.out(...IO_SIZE.out) });
 def('pad', { prefix: 'PAD', pic: 'pad', ...IO.pad(...IO_SIZE.pad) });
 const ioSize = it => it.w ? [it.w, it.h] : IO_SIZE[it.type];
+/* ---------- any part at any size: [scale=1.5] ----------
+   Works on every shape in SH, so a new symbol is resizable without doing anything. The outline
+   scales, pins stay on the 0.25 grid (what lies between two pins stretches with them), the text
+   steps through LaTeX's sizes, and the part's name keeps its size and its distance. */
+const SCALE_MAX = 5, minScale = type => SH[type].minK || 0.5;
+const canScale = type => !!SH[type] && !IO[type];          // blocks and I/O have size WxH instead
+function textStep(sz, k) { const o = ['t', 's', 'f', 'n'], up = k < 0.75 ? -1 : k >= 2 ? 2 : k >= 1.5 ? 1 : 0; return o[Math.min(3, Math.max(0, o.indexOf(sz) + up))]; }
+function scaleShape(sh, k) {
+  const normal = ps => Object.fromEntries(Object.entries(ps).map(([n, v]) => [n, { x: v[0], y: v[1], dir: v[2] }]));
+  if (sh.gen) { const g = sh.gen(k); return { ...g, ports: normal(g.ports) }; }
+  const P = Object.values(sh.ports), onGrid = v => Math.abs(v / GRID - Math.round(v / GRID)) < 1e-6;
+  // One stretch per axis: fixed at 0, exact at the pins, k times beyond the last one.
+  const axis = (ax, side) => {
+    const at = P.filter(p => side.includes(p.dir) || sh.open).map(p => p[ax]).filter(v => v && onGrid(v));
+    const half = s => { let last = 0; return [[0, 0], ...[...new Set(at.filter(v => v * s > 0).map(Math.abs))].sort((a, b) => a - b).map(c => [c, last = Math.max(last + GRID, gridRow(c, k))])]; };
+    const pos = half(1), neg = half(-1);
+    return v => {
+      const A = v < 0 ? neg : pos, c = Math.abs(v), i = A.findIndex(a => a[0] >= c - 1e-9);
+      const r = i < 0 ? A[A.length - 1][1] + (c - A[A.length - 1][0]) * k : i === 0 ? A[0][1] : A[i - 1][1] + (c - A[i - 1][0]) * (A[i][1] - A[i - 1][1]) / (A[i][0] - A[i - 1][0]);
+      return v < 0 ? -r : r;
+    };
+  };
+  const fx = axis('x', 'tb'), fy = axis('y', 'lr'), [x1, y1, x2, y2] = sh.box;
+  const out = (v, lo, hi, f) => v >= hi ? f(hi) + v - hi : v <= lo ? f(lo) + v - lo : f(v);
+  // Pins squeezed onto neighbouring grid rows need their names in the smallest size.
+  const tight = P.some(p => P.some(q => q !== p && q.dir === p.dir && Math.abs(fx(p.x) - fx(q.x)) + Math.abs(fy(p.y) - fy(q.y)) < 0.3));
+  const prims = sh.prims.map(p => p.path ? { path: p.path.map(g => [g[0], ...g.slice(1).map((v, i) => (i % 2 ? fy : fx)(v))]) }
+    : p.circle ? { circle: [fx(p.circle[0]), fy(p.circle[1]), p.circle[2] * k] }
+    : p.label && p.a !== 'c' ? { ...p, at: [out(p.at[0], x1, x2, fx), out(p.at[1], y1, y2, fy)] }
+    : { ...p, at: [fx(p.at[0]), fy(p.at[1])], sz: tight && k < 1 && p.a !== 'c' ? 't' : textStep(p.sz, k) });
+  const ports = {};
+  for (const [n, p] of Object.entries(sh.ports)) ports[n] = { x: fx(p.x), y: sh.slope && sh.slope[n] ? (fy(sh.slope[n][0]) + fy(sh.slope[n][1])) / 2 : fy(p.y), dir: p.dir };
+  return { ...sh, prims, ports, box: [fx(x1), fy(y1), fx(x2), fy(y2)] };
+}
+// The corner a part is resized by, at its normal size: bottom right, or top right if nothing is below its pin.
+const scaleCorner = type => { const b = SH[type].box; return [b[2], b[1] < 0 ? b[1] : b[3]]; };
 // The shape of any part before stacking, turning and mirroring.
 function baseShape(it) {
   if (it.type === 'block') return blockShape(it);
+  if (it.scale) return scaleShape(SH[it.type], it.scale);
   if (!it.w || !IO[it.type]) return SH[it.type];
   const s = IO[it.type](it.w, it.h), [x, y, dir] = s.ports.p;
   return { ...s, ports: { p: { x, y, dir } } };
@@ -836,9 +880,9 @@ function parseStmt(tk) {
       for (let s of t.v.split(',')) {
         s = s.trim(); if (!s) continue;
         if (s === 'stack') { o.stack = true; continue; }
-        if (/^rot\s*=|^(mirror|flip|front|back)$|^(edge|fill|opacity|font|ports)\s*=/.test(s)) { fwd.push(s); continue; }   // orientation, colour and layer belong to each element
+        if (/^rot\s*=|^(mirror|flip|front|back)$|^(edge|fill|opacity|font|ports|scale)\s*=/.test(s)) { fwd.push(s); continue; }   // orientation, colour and layer belong to each element
         const m = /^(dir|pitch)\s*=\s*(.+)$/.exec(s);
-        if (!m) throw Error(`unknown array option "${s}" (stack, dir=down|up|right|left, pitch=N, rot=90, mirror, front, back, edge=, fill=, opacity=)`);
+        if (!m) throw Error(`unknown array option "${s}" (stack, dir=down|up|right|left, pitch=N, scale=N, rot=90, mirror, front, back, edge=, fill=, opacity=)`);
         if (m[1] === 'dir') { o.dir = m[2].trim(); if (!['down', 'up', 'right', 'left'].includes(o.dir)) throw Error('dir is down, up, right or left'); }
         else { o.pitch = +m[2]; if (!(o.pitch > 0)) throw Error('pitch must be a positive number'); }
       }
@@ -912,13 +956,19 @@ function parseStmt(tk) {
           else if (s === 'front' || s === 'back') { it.front = s === 'front'; it.back = s === 'back'; }   // layer (see LAYER)
           else if (/^(edge|fill)\s*=/.test(s)) { const [k, v] = s.split('=').map(x => x.trim()); it[k] = hexColor(v); }
           else if (/^opacity\s*=/.test(s)) it.opacity = pct(s.split('=')[1]);
+          else if (/^scale\s*=/.test(s)) {
+            if (!canScale(kw)) throw Error(`${kw} takes a size instead, like size ${kw === 'block' ? '3x2' : '1x0.4'}`);
+            const v = Number(s.split('=')[1]), lo = minScale(kw);
+            if (!(v >= lo && v <= SCALE_MAX)) throw Error(`scale is ${lo} to ${SCALE_MAX} for ${kw}, e.g. scale=1.5`);
+            if (v !== 1) it.scale = v;
+          }
           else if (/^(font|ports)\s*=/.test(s)) {   // block text sizes: font= the name, ports= the port names
             const [k, v] = s.split('=').map(x => x.trim()), z = FONT_OF[v];
             if (kw !== 'block') throw Error(`${k}= is for blocks`);
             if (!z) throw Error(`${k} is small, footnote, script or tiny`);
             it[k] = z;
           }
-          else throw Error(`unknown part option "${s}" (rot=90|180|270, mirror, front, back, edge=#rrggbb, fill=#rrggbb, opacity=0..100; blocks also font=, ports=)`);
+          else throw Error(`unknown part option "${s}" (scale=1.5, rot=90|180|270, mirror, front, back, edge=#rrggbb, fill=#rrggbb, opacity=0..100; blocks also font=, ports=)`);
         }
         continue;
       }
@@ -993,25 +1043,34 @@ function parse(src) {
   errors.sort((a, b) => a.line - b.line);
   return { items: all, errors, ids, arrays, arrows, jumps, lw };
 }
-// w.net: wires that are one electrical node because they meet at a component pin (or a supply).
-// { keys: every port on it }. Wires of a diagram without components have none.
+// w.net: wires that are one net although they don't all start at the same port: they meet at a
+// component pin or a supply, or one ends on a port where another starts (or ends). A wire can be
+// written from either end, so wire A.q -> B.d and wire C.d -> A.q are both on A.q's net.
+// { keys: every port on it }. Two outputs driving one port stay apart, so that is still reported.
 function joinNodes(all, ids) {
   const at = new Map(), up = new Map(), root = w => { while (up.get(w) !== w) w = up.get(w); return w; };
-  const ws = all.filter(w => { w.net = null; return w.kind === 'wire' && w.ends && !w.bad && !w.cut; });
-  if (!ws.some(w => w.ends.some(e => nodeKey(e.key, ids)))) return;
+  const ws = all.filter(w => { w.net = null; return w.kind === 'wire' && w.ends && !w.bad && !w.join; }), linked = new Set();
   for (const w of ws) { up.set(w, w); for (const e of w.ends) if (e.key) { if (!at.has(e.key)) at.set(e.key, []); at.get(e.key).push(w); } }
-  const join = (a, b) => up.set(root(a), root(b));
-  for (const [key, L] of at) for (let i = 1; i < L.length; i++) {
-    const from = w => w.ends[0].key;
-    if (nodeKey(key, ids)) join(L[0], L[i]);
-    else for (let j = 0; j < i; j++) if (from(L[i]) === key || from(L[j]) === key || nodeKey(from(L[i]), ids) || nodeKey(from(L[j]), ids)) join(L[j], L[i]);
+  const from = w => w.ends[0].key, join = (a, b) => { up.set(root(a), root(b)); if (from(a) !== from(b)) linked.add(a); };
+  for (const [key, L] of at) if (L.length > 1) {
+    const starts = L.filter(w => from(w) === key), ends = L.filter(w => from(w) !== key);
+    const clash = !nodeKey(key, ids) && realDrivers(ends.map(from), ids, key).length > 1;
+    for (const w of starts) join(starts[0], w);
+    if (!clash) for (const w of ends) join(starts[0] || ends[0], w);
+    else for (const w of ends) if (nodeKey(from(w), ids)) for (const v of ends) join(w, v);
   }
   const nets = new Map();
-  for (const w of ws) { const r = root(w); if (!nets.has(r)) nets.set(r, { keys: new Set(), node: false }); const n = nets.get(r); w.net = n; for (const e of w.ends) if (e.key) { n.keys.add(e.key); if (nodeKey(e.key, ids)) n.node = true; } }
-  for (const w of ws) if (!w.net.node) w.net = null;
+  for (const w of ws) { const r = root(w); if (!nets.has(r)) nets.set(r, { keys: new Set(), shared: false }); const n = nets.get(r); w.net = n; for (const e of w.ends) if (e.key) { n.keys.add(e.key); if (linked.has(w) || nodeKey(e.key, ids)) n.shared = true; } }
+  for (const w of ws) if (!w.net.shared) w.net = null;
 }
-// Ports that really drive a load: component pins are just points on the same net.
-const realDrivers = (keys, ids) => [...new Set(keys)].filter(k => !nodeKey(k, ids));
+const keyKind = (key, ids) => { if (!key) return null; const i = key.indexOf('.'), it = ids.get(key.slice(0, i)); return it ? portKind(it, key.slice(i + 1)) : null; };
+// Of the ports wired to a load, those that really drive it. Component pins are just points on the
+// same net, and an input only receives (the wire was written backwards). Into a pad or an output,
+// only another output counts.
+function realDrivers(keys, ids, load) {
+  const strict = /^(o|io)$/.test(keyKind(load, ids) || '');
+  return [...new Set(keys)].filter(k => { if (!k || nodeKey(k, ids)) return false; const d = keyKind(k, ids); return strict ? d === 'o' : d !== 'i'; });
+}
 // The wire runs along the edge of a component it is connected to, touching it only at its own pin
 // (a supply rail over a row of capacitors).
 function ridesPin(w, it, a, b, box) {
@@ -1664,7 +1723,7 @@ function lint(model, routes) {
     driversOf.get(L.key).set(D.key, r.w.line);
   }
   const bitsOf = t => { const m = /^(\d+)(?::(\d+))?$/.exec(t); if (!m) return [t]; const a = +m[1], b = +(m[2] ?? a); return Math.abs(a - b) > 4096 ? [t] : [...Array(Math.abs(a - b) + 1).keys()].map(i => Math.min(a, b) + i); };
-  for (const [load, ds] of driversOf) if (ds.size > 1 && !nodeKey(load, model.ids) && realDrivers(ds.keys(), model.ids).length > 1) {
+  for (const [load, ds] of driversOf) if (ds.size > 1 && !nodeKey(load, model.ids) && realDrivers(ds.keys(), model.ids, load).length > 1) {
     const names = [...ds.keys()], line = Math.max(...ds.values()), ws = routes.wires.filter(r => lastEnd(r.w).key === load);
     if (ws.every(r => r.w.join)) {
       // Joined into a bus: fine, as long as every bit has one driver.
@@ -1948,7 +2007,7 @@ function tikzPicture(model, routes, theme = ($('#expTheme') || {}).value || 'lig
   };
   const partTikz = it => {
     drawn.add(it.id);
-    if (it.type === 'block' || it.stack || it.rot || it.mirror || it.w || hasPaint(it)) {   // drawn inline: upright text, own colours
+    if (it.type === 'block' || it.stack || it.rot || it.mirror || it.w || it.scale || hasPaint(it)) {   // drawn inline: upright text, own colours
       const sh = shapeOf(it);
       o.push(`  \\begin{scope}[shift={${P2(it.x, it.y)}}, name prefix=${it.id}-]  % ${it.stack ? `stack of ${it.stack} ${it.type}` : `${it.type} ${it.id}`}${it.rot ? ` rot=${it.rot}` : ''}${it.mirror ? ' mirror' : ''}`);
       for (const p of sh.prims) o.push('    ' + primTikz(p, texEsc(labelOf(it)), hasPaint(it) ? it : null));
@@ -2101,6 +2160,11 @@ function renderSVG() {
   if (sb && sb.kind === 'part' && IO[sb.type] && !sb.stack) {
     const [w, h] = ioSize(sb), [x, y] = turned(sb, [sb.type === 'out' ? w : -w, -h / 2]);
     ov += `<rect class="rsz" data-iosize="1" x="${fmt((sb.x + x) * S - 4)}" y="${fmt(-(sb.y + y) * S - 4)}" width="8" height="8" rx="2"><title>drag to resize (${fmt(w)}x${fmt(h)})</title></rect>`;
+  }
+  // Every other part scales around its middle, from its corner.
+  if (sb && sb.kind === 'part' && canScale(sb.type)) {
+    const b = baseShape(sb).box, [x, y] = turned(sb, [b[2], scaleCorner(sb.type)[1] < 0 ? b[1] : b[3]]);
+    ov += `<rect class="rsz" data-scale="1" x="${fmt((sb.x + x) * S - 4)}" y="${fmt(-(sb.y + y) * S - 4)}" width="8" height="8" rx="2"><title>drag to resize (${fmt((sb.scale || 1) * 100)}%)</title></rect>`;
   }
   // A selected region gets a handle on each corner; the opposite corner stays put.
   if (sb && sb.kind === 'region') {
@@ -2315,6 +2379,7 @@ function replaceSize(l, w, h) {
   if (!done) code = code.replace(/\s*$/, '') + ' ' + s;
   return code + com;
 }
+const setScale = (line, k) => patchLine(line, l => setPartOpts(l, os => [...os.filter(s => !/^scale\s*=/.test(s)), ...(k !== 1 ? [`scale=${fmt(k)}`] : [])]));
 // Drop a block's size so it grows to fit its name and ports again.
 function removeSize(l) {
   let [code, com] = codeAndComment(l);
@@ -2397,7 +2462,7 @@ function unnumberBits(line) {
   }));
 }
 // Several drivers landing on one load: rewrite them as one line, wire A.q, B.q -> C.d
-const rivals = key => { const rs = routes.wires.filter(r => key && lastEnd(r.w).key === key); return !nodeKey(key, model.ids) && realDrivers(rs.map(r => r.w.ends[0].key), model.ids).length > 1 && !rs.every(r => r.w.join) && rs.every(r => r.w.ends[0].key && !r.w.fromRange && !r.w.multiSrc) ? rs : null; };
+const rivals = key => { const rs = routes.wires.filter(r => key && lastEnd(r.w).key === key); return !nodeKey(key, model.ids) && realDrivers(rs.map(r => r.w.ends[0].key), model.ids, key).length > 1 && !rs.every(r => r.w.join) && rs.every(r => r.w.ends[0].key && !r.w.fromRange && !r.w.multiSrc) ? rs : null; };
 function joinBus(key) {
   const rs = rivals(key); if (!rs) return;
   let n = nextBit(rs.filter(r => r.w.tap));
@@ -2790,6 +2855,11 @@ cv.addEventListener('mousedown', ev => {
     drag = { mode: 'iosize', line: it.line, x0: w.x, y0: w.y, W, H, moved: false };
     ev.preventDefault(); return;
   }
+  if (ev.target.closest('[data-scale]')) {
+    const it = itemAt(selLine);
+    drag = { mode: 'scale', line: it.line, x0: w.x, y0: w.y, k: it.scale || 1, moved: false };
+    ev.preventDefault(); return;
+  }
   const port = ev.target.closest('[data-port]');
   if (port) { drag = { mode: 'wire', from: port.dataset.port, x0: +port.getAttribute('cx'), y0: +port.getAttribute('cy') }; ev.preventDefault(); return; }
   if (over) {
@@ -2882,6 +2952,15 @@ window.addEventListener('mousemove', ev => {
     $('#status').textContent = `size ${fmt(W)}x${fmt(H)}`;
     return;
   }
+  if (drag.mode === 'scale') {
+    // Quarter steps, measured along the line from the middle to the corner being held.
+    const it = itemAt(drag.line); if (!it) return;
+    const c = scaleCorner(it.type), d = turned(it, [w.x - drag.x0, w.y - drag.y0], true);
+    const k = Math.min(SCALE_MAX, Math.max(minScale(it.type), Math.round((drag.k + (d[0] * c[0] + d[1] * c[1]) / (c[0] * c[0] + c[1] * c[1])) * 4) / 4));
+    if (k !== (it.scale || 1)) { drag.moved = true; setScale(drag.line, k); }
+    $('#status').textContent = `size ${fmt(k * 100)}%`;
+    return;
+  }
   if (drag.mode === 'reshape') {
     const v = snap(drag.axis === 'x' ? w.x : w.y);
     if (v === drag.val) return;
@@ -2955,7 +3034,7 @@ window.addEventListener('mouseup', ev => {
       selLine = d.line; commitNow();
     }
     rebuild();
-  } else if ((d.mode === 'move' || d.mode === 'region' || d.mode === 'rcorner' || d.mode === 'resize' || d.mode === 'iosize' || d.mode === 'trunk' || d.mode === 'reshape') && d.moved) commitNow();
+  } else if ((d.mode === 'move' || d.mode === 'region' || d.mode === 'rcorner' || d.mode === 'resize' || d.mode === 'iosize' || d.mode === 'scale' || d.mode === 'trunk' || d.mode === 'reshape') && d.moved) commitNow();
 });
 cv.addEventListener('dblclick', ev => {
   const hit = pick(ev); if (!hit) return;
@@ -3291,7 +3370,8 @@ function renderPropsBody() {
       `<div class="r"><label>Layer</label><select id="pLayer">${['back', 'normal', 'front'].map(v => `<option value="${v}"${v === layerName(it) ? ' selected' : ''}>${v}</option>`).join('')}</select><span class="n" id="pLayerT"></span></div>` +
       (kind === 'wire' ? `<div class="r"><label>Thickness</label><input type="range" id="pThick" min="0.2" max="4" step="0.1" value="${strokeW(it)}"><span class="v" id="pThickT" style="width:44px"></span></div>` : '') +
       (IO[it.type] ? `<div class="r"><label>Size</label><input type="number" id="pIoW" min="${IO_MIN[0]}" step="0.05" title="length"><span class="n">x</span><input type="number" id="pIoH" min="${IO_MIN[1]}" step="0.1" title="height"></div>` : '') +
-      `<div class="r"><button id="pReset">${kind === 'wire' || IO[it.type] ? 'Reset look' : 'Reset colours'}</button></div>` +
+      (kind === 'part' && canScale(it.type) ? `<div class="r"><label>Size</label><input type="number" id="pScale" min="${minScale(it.type) * 100}" max="${SCALE_MAX * 100}" step="25" title="100 is the normal size"><span class="n">%</span></div>` : '') +
+      `<div class="r"><button id="pReset">${kind === 'wire' || it.type !== 'block' ? 'Reset look' : 'Reset colours'}</button></div>` +
       (it.type === 'block' && !it.arr ? blockTextRows(it) : '') + (kind === 'wire' ? wireBitRows(selLine) : '');
     if (kind === 'wire') hookBitRows(selLine);
     if (it.type === 'block' && !it.arr) wireBlockTextRows(it);
@@ -3307,6 +3387,7 @@ function renderPropsBody() {
       const [w0, h0] = ioSize(itemAt(it.line)), num = (el, min, old) => +el.value > 0 ? Math.max(min, +el.value) : old;
       patchLine(it.line, l => replaceSize(l, num($('#pIoW'), IO_MIN[0], w0), num($('#pIoH'), IO_MIN[1], h0))); commitNow(); propsFor = null; renderSVG();
     };
+    if ($('#pScale')) $('#pScale').onchange = e => { const v = +e.target.value; if (v > 0) setScale(it.line, Math.min(SCALE_MAX, Math.max(minScale(it.type), v / 100))); commitNow(); propsFor = null; renderSVG(); };
     // Layer: writes back / front (or nothing for normal) into the part's or wire's options.
     $('#pLayer').onchange = e => {
       const v = e.target.value, keep = s => s !== 'front' && s !== 'back', add = v === 'normal' ? [] : [v];
@@ -3315,7 +3396,7 @@ function renderPropsBody() {
       commitNow(); renderSVG();
     };
     $('#pReset').onclick = () => {
-      if (kind === 'part') patchLine(it.line, l => setPartOpts(IO[it.type] ? removeSize(l) : l, os => os.filter(s => !/^(edge|fill|opacity)\s*=/.test(s))));
+      if (kind === 'part') patchLine(it.line, l => setPartOpts(IO[it.type] ? removeSize(l) : l, os => os.filter(s => !/^(edge|fill|opacity|scale)\s*=/.test(s))));
       else patchLine(it.line, l => editWire(l, W => { W.opts = W.opts.filter(s => !/^(color|colour|opacity)\s*=/.test(s) && !isWidth(s)); }));
       commitNow(); propsFor = null; renderSVG();
     };
@@ -3326,6 +3407,7 @@ function renderPropsBody() {
   if ($('#pFontT') && cur.type === 'block') { const f = cur.w != null ? labelFit(cur, cur.w, cur.h) : null; $('#pFontT').textContent = f ? `now ${FONT_NAME[f.sz]}${f.lines ? ', 2 lines' : ''}${f.over ? ', too big' : ''}` : 'block fits the name'; if (!!$('#pFitName') !== (cur.w != null)) propsFor = null; }
   if ($('#pLayer') && document.activeElement !== $('#pLayer')) $('#pLayer').value = layerName(cur);
   if ($('#pThickT')) $('#pThickT').textContent = `${fmt(strokeW(cur))} pt`;
+  if ($('#pScale') && (document.activeElement !== $('#pScale') || drag)) $('#pScale').value = fmt((cur.scale || 1) * 100);
   if ($('#pIoW')) ioSize(cur).forEach((v, i) => { const el = $(i ? '#pIoH' : '#pIoW'); if (document.activeElement !== el || drag) el.value = fmt(v); });
   if ($('#pOpV')) $('#pOpV').textContent = (kind === 'part' ? cur.opacity : cur.opts.opacity) ?? 100;
   if ($('#pEdgeT')) $('#pEdgeT').textContent = cur.edge ? cur.edge : 'default';
