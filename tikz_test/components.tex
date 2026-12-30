@@ -1,0 +1,86 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{digitikz}
+% Components, sized inputs, line thickness and jumpers (examples/power_filter.dtz).
+\begin{document}
+\begin{tikzpicture}
+  % parts
+  \begin{scope}[shift={(-2,0)}, name prefix=en-]  % in en
+    \draw[dtz part] (-0.8,0.2) -- (-0.2,0.2) -- (0,0) -- (-0.2,-0.2) -- (-0.8,-0.2) -- cycle;
+    \node[dtz txt, anchor=east] at (-0.85,0) {en};
+    \coordinate (p) at (0,0);
+  \end{scope}
+  \pic (LDO0) at (0,0) {ldo={LDO0}};
+  \pic (L0) at (2,0) {ind={1u}};
+  \begin{scope}[shift={(3.5,-0.5)}, name prefix=C0-]  % cap C0 rot=270
+    \draw[dtz line] (0,0.5) -- (0,0.06);
+    \draw[dtz line] (-0.22,0.06) -- (0.22,0.06);
+    \draw[dtz line] (-0.22,-0.06) -- (0.22,-0.06);
+    \draw[dtz line] (0,-0.06) -- (0,-0.5);
+    \node[dtz txt, anchor=west] at (0.28,0) {10u};
+    \coordinate (a) at (0,0.5);
+    \coordinate (b) at (0,-0.5);
+  \end{scope}
+  \begin{scope}[shift={(5,-0.5)}, name prefix=C1-]  % cap C1 rot=270
+    \draw[dtz line] (0,0.5) -- (0,0.06);
+    \draw[dtz line] (-0.22,0.06) -- (0.22,0.06);
+    \draw[dtz line] (-0.22,-0.06) -- (0.22,-0.06);
+    \draw[dtz line] (0,-0.06) -- (0,-0.5);
+    \node[dtz txt, anchor=west] at (0.28,0) {100n};
+    \coordinate (a) at (0,0.5);
+    \coordinate (b) at (0,-0.5);
+  \end{scope}
+  \begin{scope}[shift={(6.5,-0.5)}, name prefix=R0-]  % res R0 rot=270
+    \draw[dtz line] (0,0.5) -- (0,0.3) -- (0.13,0.25) -- (-0.13,0.15) -- (0.13,0.05) -- (-0.13,-0.05) -- (0.13,-0.15) -- (-0.13,-0.25) -- (0,-0.3) -- (0,-0.5);
+    \node[dtz txt, anchor=west] at (0.21,0) {10k};
+    \coordinate (a) at (0,0.5);
+    \coordinate (b) at (0,-0.5);
+  \end{scope}
+  \pic (G0) at (3.5,-1.5) {gnd};
+  \pic (G1) at (5,-1.5) {gnd};
+  \pic (G2) at (6.5,-1.5) {gnd};
+  \begin{scope}[shift={(8,0)}, name prefix=vcore-]  % out vcore
+    \draw[dtz part] (0,0.25) -- (0.75,0.25) -- (1,0) -- (0.75,-0.25) -- (0,-0.25) -- cycle;
+    \node[dtz txt, anchor=west] at (1.05,0) {vdd\_core};
+    \coordinate (p) at (0,0);
+  \end{scope}
+  \pic (a) at (-2,-4.5) {inpin={a}};
+  \pic (V0) at (2,-2.75) {vdd};
+  \pic (G3) at (2,-6.25) {gnd};
+  \pic (MP0) at (1.75,-3.75) {pmos};
+  \pic (MN0) at (1.75,-5.25) {nmos};
+  \pic (MX0) at (5.5,-5) {mux2};
+  \pic (byp) at (3.25,-3.5) {inpin={byp}};
+  \pic (sel) at (3.25,-7) {inpin={sel}};
+  \pic (y) at (7.5,-5) {outpin={y}};
+  % wires
+  \draw[dtz wire] (en-p) -- (LDO0-en);
+  \fill[dtz dot] (-0.6,0) -- (-0.76,0.065) -- (-0.76,-0.065) -- cycle;
+  \draw[dtz wire, line width=1.2pt] (LDO0-vout) -- (L0-a);
+  \draw[dtz wire, line width=1.2pt] (L0-b) -| (C0-a);
+  \draw[dtz wire, line width=1.2pt] (L0-b) -| (C1-a);
+  \draw[dtz wire, line width=1.2pt] (L0-b) -| (R0-a);
+  \draw[dtz wire, line width=1.2pt] (L0-b) -- (vcore-p);
+  \draw[dtz wire] (C0-b) -- (G0-p);
+  \draw[dtz wire] (C1-b) -- (G1-p);
+  \draw[dtz wire] (R0-b) -- (G2-p);
+  \draw[dtz wire] (a-p) -- ++(1.75,0) |- (MP0-g);
+  \fill[dtz dot] (1.25,-3.75) -- (1.09,-3.685) -- (1.09,-3.815) -- cycle;
+  \draw[dtz wire] (a-p) -- ++(1.75,0) |- (MN0-g);
+  \fill[dtz dot] (1.25,-5.25) -- (1.09,-5.185) -- (1.09,-5.315) -- cycle;
+  \draw[dtz wire] (V0-p) -- (MP0-s);
+  \draw[dtz wire] (MP0-d) -- (MN0-d);
+  \draw[dtz wire] (MP0-d) -- (2,-4.5) -- (4.15,-4.5) arc[start angle=180, end angle=0, radius=0.1] -- (MX0-in0);
+  \draw[dtz wire] (MN0-s) -- (G3-p);
+  \draw[dtz wire] (byp-p) -- ++(1,0) |- (MX0-in1);
+  \fill[dtz dot] (5,-5.5) -- (4.84,-5.435) -- (4.84,-5.565) -- cycle;
+  \draw[dtz wire] (sel-p) -| (MX0-sel);
+  \fill[dtz dot] (5.5,-5.8) -- (5.435,-5.96) -- (5.565,-5.96) -- cycle;
+  \draw[dtz wire] (MX0-y) -- (y-p);
+  \fill[dtz dot] (7.5,-5) -- (7.34,-4.935) -- (7.34,-5.065) -- cycle;
+  \fill[dtz dot] (3.5,0) circle[radius=1.4pt];
+  \fill[dtz dot] (5,0) circle[radius=1.4pt];
+  \fill[dtz dot] (6.5,0) circle[radius=1.4pt];
+  \fill[dtz dot] (-0.25,-4.5) circle[radius=1.4pt];
+  \fill[dtz dot] (2,-4.5) circle[radius=1.4pt];
+\end{tikzpicture}
+\end{document}

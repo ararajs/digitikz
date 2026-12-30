@@ -51,6 +51,13 @@ wire FF0.q, FF1.q -> CPU.status [bus=2]
 wire CPU.data -> FF0.d<0>, FF1.d<1>, U2.nib<7:4> [bus=8]
 ```
 
+There are also a few basic components (resistor, capacitor, inductor, NMOS and PMOS) for things like a supply filter. Lines can be made thicker, one wire at a time or for the whole diagram, and with **Jumpers** switched on, a wire hops over any other wire it crosses. Inputs, outputs and pads can be resized too. This one is [examples/power_filter.dtz](examples/power_filter.dtz):
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/components-dark.svg">
+  <img alt="An LDO with an LC filter, and a CMOS inverter feeding a mux" src="docs/components-light.svg" width="620">
+</picture>
+
 To move or resize several things together, drag a box around them on the canvas.
 
 ## Getting started

@@ -1,0 +1,38 @@
+% Supply filter and an inverter: components, line thickness and jumpers
+jumps on
+
+% LDO with an LC filter; the supply rail is drawn thicker
+in  en at (-2,0) size 0.8x0.4
+ldo LDO0 at (0,0) "LDO0"
+ind L0 at (2,0) "1u"
+cap C0 at (3.5,-0.5) "10u" [rot=270]
+cap C1 at (5,-0.5) "100n" [rot=270]
+res R0 at (6.5,-0.5) "10k" [rot=270]
+gnd G0 at (3.5,-1.5)
+gnd G1 at (5,-1.5)
+gnd G2 at (6.5,-1.5)
+out vcore at (8,0) "vdd_core" size 1x0.5
+wire en -> LDO0.en
+wire LDO0.vout -> L0.a [width=1.2]
+wire L0.b -> C0.a, C1.a, R0.a, vcore [width=1.2]
+wire C0.b -> G0
+wire C1.b -> G1
+wire R0.b -> G2
+
+% inverter into a mux: its output hops over byp
+in   a at (-2,-4.5)
+vdd  V0 at (2,-2.75)
+gnd  G3 at (2,-6.25)
+pmos MP0 at (1.75,-3.75)
+nmos MN0 at (1.75,-5.25)
+mux2 MX0 at (5.5,-5)
+in   byp at (3.25,-3.5)
+in   sel at (3.25,-7)
+out  y at (7.5,-5)
+wire a -> MP0.g, MN0.g
+wire V0 -> MP0.s
+wire MP0.d -> MN0.d, MX0.in0
+wire MN0.s -> G3
+wire byp -> MX0.in1
+wire sel -> MX0.sel
+wire MX0.y -> y
