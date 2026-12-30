@@ -167,7 +167,7 @@
       <g id="world"><rect x="-40000" y="-40000" width="80000" height="80000" fill="url(#gMajor)"/><g id="content"></g><g id="overlay"></g></g>
     </svg>
     <div id="status"></div>
-    <div id="hint">drag parts · drag a box to select several · Space+drag to pan · drag port→port to wire · block corner to resize · R rotate · M mirror · dbl-click to label · Del to delete · wheel to zoom</div>
+    <div id="hint">drag parts · drag a box to select · Space+drag to pan · drag port→port to wire · corner to resize · R rotate · M mirror · dbl-click to label · Ctrl+C/X/V · Del to delete · wheel to zoom</div>
   </section>
   <div class="split v" id="spSide" title="Drag to resize; double-click to reset"></div>
   <section id="side">
@@ -265,6 +265,8 @@ dot (3,1)</pre>
     <tr><td>Select a block, drag its corner handle</td><td>resize it (writes <code>size WxH</code>, in steps of 0.5)</td></tr>
     <tr><td>Double-click part / text</td><td>edit label</td></tr>
     <tr><td>Del / Backspace</td><td>delete the selection (and wires attached to a part)</td></tr>
+    <tr><td>Ctrl+C, Ctrl+X, Ctrl+V</td><td>copy, cut and paste the selection, with the wires between its parts. It pastes at the mouse, or in the nearest free space, and names already in use get a new number. A wire copied on its own pastes loose: drag its ends onto ports. The clipboard holds plain source lines, so it also works between tabs and in the source box</td></tr>
+    <tr><td>Ctrl+D</td><td>duplicate the selection next to itself</td></tr>
     <tr><td>Arrow keys</td><td>nudge the selection, or the whole group</td></tr>
     <tr><td>R / Shift+R, M</td><td>rotate the selected part 90° counter-clockwise / clockwise, mirror it (writes <code>[rot=90]</code>, <code>[mirror]</code>)</td></tr>
     <tr><td>Ctrl+S</td><td>save as <code>&lt;name&gt;.dtz</code>. The name sits next to the logo: click it to change it. Opening a file takes its name, and the SVG and LaTeX downloads use it too</td></tr>
@@ -2367,6 +2369,112 @@ function deleteSel() {
   setSrc(getLines().filter((_, i) => !kill.has(i)).join('\n'));
   selLine = -1; rebuild();
 }
+/* ---------- copy, cut, paste, duplicate ----------
+   The clipboard holds plain .dtz lines, so a copy can go to another tab or into the source box.
+   Parts bring the wires between them. A wire copied on its own keeps its look but lets go of its
+   ports: it pastes as a loose wire whose ends can be dragged onto other ports. */
+const refName = r => (/^([A-Za-z_]\w*)/.exec(r) || [])[1];
+function looseWire(line) {
+  const rs = routes.wires.filter(r => r.w.line === line); if (!rs.length) return [];
+  let W; editWire(getLines()[line], w => W = w);
+  const pt = e => P2(e.x, e.y), rows = rs.map(r => r.w.ends.map(pt)), first = rows[0][0], last = rows[0][rows[0].length - 1], uniq = L => [...new Set(L)];
+  const fan = rows.every(r => r[0] === first), back = !fan && rows.every(r => r[r.length - 1] === last);
+  const opts = W.opts.filter(o => !/^(split|join)$|^[xy]\s*=/.test(o) && !(back && /^(route|arrow)\s*=/.test(o)));
+  const tail = (opts.length ? ` [${opts.join(', ')}]` : '') + (W.label != null ? ` "${W.label.replace(/"/g, '\\"')}"` : '');
+  if (fan) return [`wire ${rows[0].slice(0, -1).join(' -> ')} -> ${uniq(rows.map(r => r[r.length - 1])).join(', ')}${tail}`];
+  if (back) return [`wire ${rows[0].slice(1).reverse().join(' -> ')} -> ${uniq(rows.map(r => r[0])).join(', ')}${tail}`];
+  return rows.map((r, i) => `wire ${r.join(' -> ')}${i ? tail.replace(/ "(?:[^"\\]|\\.)*"$/, '') : tail}`);
+}
+function copyLines() {
+  const L = getLines(), pickd = new Set(group.size ? group : selLine >= 0 ? [selLine] : []);
+  if (!pickd.size) return [];
+  if (pickd.size === 1 && selLine >= 0) { const it = itemAt(selLine); if (!it) return []; if (it.kind === 'wire') return wirePorts(selLine).length ? looseWire(selLine) : [L[selLine]]; }
+  const out = new Map(); for (const l of pickd) out.set(l, L[l]);
+  const names = new Set(); for (const it of model.items) if (it.kind === 'part' && pickd.has(it.line)) { names.add(it.id); if (it.arr) names.add(it.arr.name); }
+  // Wires between the picked parts; a fanout or a join keeps only the branches that stay inside.
+  for (const l of new Set(model.items.filter(i => i.kind === 'wire' && !i.bad).map(i => i.line))) {
+    if (out.has(l)) continue;
+    let keep = false;
+    const s = editWire(L[l], W => {
+      const pt = p => p[0] === '(', inside = p => pt(p) || names.has(refName(p)), mid = W.chain.slice(1, -1);
+      const from = [W.chain[0], ...W.srcs].filter(inside), to = [W.chain[W.chain.length - 1], ...W.dests].filter(inside);
+      if (!from.length || !to.length || !mid.every(inside) || ![...from, ...to].some(p => !pt(p))) return;
+      if (W.srcs.length && from.length === 1 && !/</.test(from[0]) && !W.opts.includes('join')) W.opts.push('join');
+      keep = true; W.chain = [from[0], ...mid, to[0]]; W.srcs = from.slice(1); W.dests = to.slice(1);
+    });
+    if (keep) out.set(l, s);
+  }
+  return [...out].sort((a, b) => a[0] - b[0]).map(e => e[1]);
+}
+// New names for pasted parts whose name is taken: FF0 -> FF2, CPU -> CPU1, array R -> RA.
+function renameLines(lines, clip) {
+  const taken = new Set([...model.ids.keys(), ...model.arrays.keys()]), decl = [];
+  for (const it of clip.items) if (it.kind === 'part' && (!it.arr || it.arr.i === 0)) decl.push({ name: it.arr ? it.arr.name : it.id, n: it.arr ? it.arr.n : 0, list: !!(it.arr || it.stack) });
+  const ids = (s, d) => [s, ...Array.from({ length: d.n }, (_, i) => s + i)], free = (s, d) => !ids(s, d).some(x => taken.has(x)) && !(d.n && [...taken].some(t => t.startsWith(s) && /^\d+$/.test(t.slice(s.length))));
+  const map = new Map(), set = (d, s) => { ids(d.name, d).forEach((o, i) => map.set(o, ids(s, d)[i])); ids(s, d).forEach(x => taken.add(x)); };
+  const clash = decl.filter(d => !free(d.name, d)); decl.filter(d => !clash.includes(d)).forEach(d => set(d, d.name));
+  for (const d of clash) {
+    if (d.list) {
+      const stem = d.name.length > 1 && /[A-Z]$/.test(d.name) && taken.has(d.name.slice(0, -1)) ? d.name.slice(0, -1) : d.name;
+      let k = 1; const suf = k => (k > 26 ? String.fromCharCode(64 + Math.floor((k - 1) / 26)) : '') + String.fromCharCode(65 + (k - 1) % 26);
+      while (!free(stem + suf(k), d)) k++; set(d, stem + suf(k));
+    } else { const [, stem, num] = /^(.*?)(\d*)$/.exec(d.name); let k = num ? +num + 1 : 1; while (!free(stem + k, d)) k++; set(d, stem + k); }
+  }
+  const ref = r => r.replace(/^[A-Za-z_]\w*/, n => map.get(n) || n);
+  return lines.map(l => {
+    if (/^\s*wire\b/.test(l)) return editWire(l, W => { for (const k of ['chain', 'dests', 'srcs']) W[k] = W[k].map(ref); });
+    const m = /^(\s*(?:array\s+)?[A-Za-z]\w*\s+)([A-Za-z_]\w*)(.*)$/.exec(l), to = m && map.get(m[2]);
+    if (!to || /^\s*(text|region|dot)\b/.test(l)) return l;
+    return m[1] + to + m[3].replace(/"([^"]*)"/, (q, s) => s === m[2] ? `"${to}"` : q);      // a label that is just the name follows it
+  });
+}
+// Where a paste goes: at the mouse, or beside the original; then the nearest place where the whole
+// selection is clear of every part, label and wire, and isn't cut by the edge of a region.
+function pasteShift(clip, at) {
+  const solid = m => m.items.flatMap(i => i.kind === 'part' ? [absBox(i), labelBox(i)].filter(Boolean) : i.kind === 'text' ? [boxAt(i.x, i.y, 'c', texW(i.s, 'n'), 0.32)] : i.kind === 'dot' ? [[i.x - 0.07, i.y - 0.07, i.x + 0.07, i.y + 0.07]] : []);
+  const regs = m => m.items.filter(i => i.kind === 'region').map(i => [i.x1, i.y1, i.x2, i.y2]), paths = rs => rs.map(r => cleanPath(r.pts));
+  const A = solid(clip), AR = regs(clip), AW = paths(computeRoutes(clip).wires), B = solid(model), BR = regs(model), BW = paths(routes.wires);
+  const all = unionBox([...A, ...AR, ...AW.map(ptsBox)]), mv = (b, dx, dy) => [b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy];
+  const bad = (dx, dy) => {
+    const s = mv(all, dx, dy);
+    // A region copied by itself may go around things; it only must not hide exactly on another one.
+    if (!A.length && !AW.length) return BR.some(b => Math.abs(b[0] - s[0]) < 0.5 && Math.abs(b[3] - s[3]) < 0.5);
+    return B.some(b => overlap(s, b, 0.25)) || BW.some(p => p.some((q, i) => i && hits(p[i - 1], q, s, 0.25)))
+      || BR.some(b => overlap(s, b) && !(b[0] < s[0] && b[1] < s[1] && b[2] > s[2] && b[3] > s[3]));
+  };
+  const x0 = at ? snap(at.x - (all[0] + all[2]) / 2) : 0, y0 = at ? snap(at.y - (all[1] + all[3]) / 2) : 0;
+  for (let k = 0; k <= 160; k++) for (const [i, j] of k ? [[1, 0], [0, -1], [1, -1], [-1, 0], [0, 1]] : [[0, 0]]) if (!bad(x0 + i * k / 2, y0 + j * k / 2)) return [x0 + i * k / 2, y0 + j * k / 2];
+  return [x0, y0];
+}
+const say = t => { $('#status').textContent = t; }, things = n => `${n} thing${n === 1 ? '' : 's'}`;
+function pasteText(text, at) {
+  const raw = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+  let clip = raw.length <= 5000 ? parse(raw.join('\n')) : { items: [], errors: [1] };
+  if (clip.errors.length || !clip.items.length) { say('nothing to paste: the clipboard has no complete DigiTikZ parts'); return false; }
+  const has = new Set(clip.items.map(i => i.line)), lines = raw.filter((_, i) => has.has(i)); clip = parse(lines.join('\n'));
+  const [dx, dy] = pasteShift(clip, at), add = renameLines(lines, clip), base = src.replace(/\s*$/, ''), n0 = base ? base.split('\n').length : 0;
+  commitNow(); selLine = -1; group.clear();
+  setSrc((base ? base + '\n' : '') + add.join('\n') + '\n', { commit: false });
+  const mine = add.map((_, i) => n0 + i), hold = mine.filter(canGroup);
+  group = new Set(hold); groupN = getLines().length;
+  if (dx || dy) groupMove(groupStart(), dx, dy);
+  setGroup(hold); commitNow();
+  const b = unionBox(mine.map(lineBox).filter(Boolean)), r = cv.getBoundingClientRect(), X = x => x * S * view.z + view.tx, Y = y => -y * S * view.z + view.ty;
+  if (b && (X(b[2]) < 0 || X(b[0]) > r.width || Y(b[1]) < 0 || Y(b[3]) > r.height)) fit();      // landed out of sight
+  say(`pasted ${things(hold.length)}`);
+  return true;
+}
+let mouseAt = null;                                        // the mouse on the canvas, or null
+// These use the browser's own copy / cut / paste events, so text boxes and selected text work as usual.
+const ownKeys = () => $('#nameDlg').open || !$('#help').hidden || !$('#stress').hidden || document.activeElement.tagName === 'TEXTAREA' || (document.activeElement.tagName === 'INPUT' && document.activeElement.type === 'text');
+for (const kind of ['copy', 'cut']) document.addEventListener(kind, ev => {
+  if (ownKeys() || String(getSelection())) return;
+  const L = copyLines(); if (!L.length) return;
+  ev.preventDefault(); ev.clipboardData.setData('text/plain', L.join('\n') + '\n');
+  const n = group.size || 1; if (kind === 'cut') { commitNow(); deleteSel(); }
+  say(`${kind === 'cut' ? 'cut' : 'copied'} ${things(n)}`);
+});
+document.addEventListener('paste', ev => { if (ownKeys()) return; ev.preventDefault(); pasteText(ev.clipboardData.getData('text/plain'), mouseAt); });
 function appendLine(s) { const t = src.replace(/\s*$/, ''); setSrc((t ? t + '\n' : '') + s + '\n'); return getLines().length - 2; }
 function freshId(prefix) { let n = 0; while (model.ids.has(prefix + n)) n++; return prefix + n; }
 function addThing(type, x, y) {
@@ -2421,7 +2529,9 @@ function showHover(ev) {
   hovLine = b ? h.line : -1; m.toggleAttribute('data-on', !!b);
   for (const [k, v] of b ? [['x', (b[0] - p) * S], ['y', -(b[3] + p) * S], ['width', (b[2] - b[0] + 2 * p) * S], ['height', (b[3] - b[1] + 2 * p) * S]] : [['width', 0], ['height', 0]]) m.setAttribute(k, fmt(v));
 }
-cv.addEventListener('mouseleave', () => showHover(null));
+cv.addEventListener('mouseleave', () => { showHover(null); mouseAt = null; });
+cv.addEventListener('mousemove', ev => mouseAt = toWorld(ev));
+cv.addEventListener('mousedown', () => getSelection().removeAllRanges());   // text picked elsewhere no longer owns Ctrl+C
 cv.addEventListener('mousedown', ev => {
   if (ev.button === 1 || (ev.button === 0 && spaceHeld)) {
     cv.focus(); drag = { mode: 'pan', sx: ev.clientX - view.tx, sy: ev.clientY - view.ty }; cv.classList.add('panning'); ev.preventDefault(); return;
@@ -2673,6 +2783,8 @@ window.addEventListener('keydown', ev => {
   if (inEd || document.activeElement === $('#out') || !$('#help').hidden) { if (ev.key === 'Escape') $('#help').hidden = true; return; }
   if (typing()) return;                                  // Backspace and letters belong to the box being typed in
   if (mod && ev.key.toLowerCase() === 'a') { ev.preventDefault(); setGroup(model.items.map(i => i.line).filter(canGroup)); return; }
+  if (mod && ev.key.toLowerCase() === 'd') { ev.preventDefault(); const L = copyLines(); if (L.length) pasteText(L.join('\n')); return; }
+  if (mod && ev.key.length === 1) return;                // Ctrl+R, Ctrl+F and the rest belong to the browser
   if (group.size && ev.key.startsWith('Arrow')) {
     ev.preventDefault();
     groupMove(groupStart(), ev.key === 'ArrowLeft' ? -GRID : ev.key === 'ArrowRight' ? GRID : 0, ev.key === 'ArrowUp' ? GRID : ev.key === 'ArrowDown' ? -GRID : 0);
