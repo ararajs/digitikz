@@ -290,10 +290,11 @@ wire c.y -> d.a [jump=off]              % this wire stays flat, so the other one
   Select a wire for its own thickness and jumper setting, or nothing at all for the thickness of the whole diagram. The <b>Jumpers</b> button at the top writes or removes <code>jumps on</code>. Wires that really connect get a dot, never a hop.
   <h4>Components</h4>
 <pre>res  R0 at (2,0) "10k"                  % resistor, capacitor (cap), inductor (ind): pins a and b
+diode D0 at (4,0)                       % pins a (anode) and k (cathode, the side with the bar)
 cap  C0 at (3,-1) "1u" [rot=270]        % rot=270 puts pin a on top; the label moves to the side
 nmos MN0 at (6,-1)                      % pins g, d, s; the PMOS (pmos) has its source on top
 wire R0.b -> C0.a                       % any number of wires can meet at a component pin</pre>
-  Pins <code>a</code>, <code>b</code>, <code>d</code> and <code>s</code> have no direction, so their wires get no arrow, and several wires meeting there are one net, not a clash of drivers.
+  Pins <code>a</code>, <code>b</code>, <code>k</code>, <code>d</code> and <code>s</code> have no direction, so their wires get no arrow, and several wires meeting there are one net, not a clash of drivers.
   <h4>Font</h4>
 <pre>font helvetica                          % roman (Latin Modern, the default), sans, mono, times, helvetica or palatino</pre>
   Sets the font of all text in the diagram. The <b>Font</b> list at the top writes this line for you. The SVG carries the font with it. In LaTeX, times, helvetica and palatino are the free lookalikes from the <code>tex-gyre</code> package, sans and mono come from <code>lm</code>; both only have to be installed, there is nothing to add to your document. Without a font line, the picture uses your document's own font.
@@ -551,7 +552,7 @@ function baseShape(it) {
 }
 
 /* ---------- components ----------
-   Pins a and b of a resistor, capacitor or inductor, and the drain and source of a transistor,
+   Pins a and b of a resistor, capacitor or inductor, a and k of a diode, and the drain and source of a transistor,
    have no direction: they are nodes, where any number of wires may meet (see NODE_PINS). */
 const side = p => ({ ...p, turn: true });                // label moves beside the part when it stands upright
 def('res', { prefix: 'R', open: true, box: [-0.5, -0.15, 0.5, 0.15], ports: { a: [-0.5, 0, 'l'], b: [0.5, 0, 'r'] },
@@ -560,11 +561,14 @@ def('cap', { prefix: 'C', open: true, box: [-0.5, -0.22, 0.5, 0.22], ports: { a:
   prims: [ln(-0.5, 0, -0.06, 0), ln(-0.06, -0.22, -0.06, 0.22), ln(0.06, -0.22, 0.06, 0.22), ln(0.06, 0, 0.5, 0), side(lbl(0, 0.27, 's', 's'))] });
 def('ind', { prefix: 'L', open: true, box: [-0.5, -0.05, 0.5, 0.17], ports: { a: [-0.5, 0, 'l'], b: [0.5, 0, 'r'] },
   prims: [path(M(-0.5, 0), L(-0.32, 0), C(-0.32, 0.2, -0.16, 0.2, -0.16, 0), C(-0.16, 0.2, 0, 0.2, 0, 0), C(0, 0.2, 0.16, 0.2, 0.16, 0), C(0.16, 0.2, 0.32, 0.2, 0.32, 0), L(0.5, 0)), side(lbl(0, 0.22, 's', 's'))] });
+// Diode: anode on the left, the bar is the cathode.
+def('diode', { prefix: 'D', open: true, box: [-0.5, -0.2, 0.5, 0.2], ports: { a: [-0.5, 0, 'l'], k: [0.5, 0, 'r'] },
+  prims: [path(M(-0.16, 0.2), L(0.16, 0), L(-0.16, -0.2), Z), ln(0.16, -0.2, 0.16, 0.2), ln(-0.5, 0, -0.16, 0), ln(0.16, 0, 0.5, 0), side(lbl(0, 0.25, 's', 's'))] });
 // Transistors: gate on the left. The PMOS has the bubble and its source on top.
 const MOS = [ln(-0.2, -0.22, -0.2, 0.22), path(M(0.25, 0.5), L(0.25, 0.22), L(-0.08, 0.22), L(-0.08, -0.22), L(0.25, -0.22), L(0.25, -0.5)), lbl(0.32, 0, 'w', 's')];
 def('nmos', { prefix: 'MN', open: true, box: [-0.5, -0.5, 0.25, 0.5], ports: { g: [-0.5, 0, 'l'], d: [0.25, 0.5, 't'], s: [0.25, -0.5, 'b'] }, prims: [ln(-0.5, 0, -0.2, 0), ...MOS] });
 def('pmos', { prefix: 'MP', open: true, box: [-0.5, -0.5, 0.25, 0.5], ports: { g: [-0.5, 0, 'l'], s: [0.25, 0.5, 't'], d: [0.25, -0.5, 'b'] }, prims: [ln(-0.5, 0, -0.34, 0), circ(-0.27, 0, 0.07), ...MOS] });
-const NODE_PINS = { res: 'ab', cap: 'ab', ind: 'ab', nmos: 'ds', pmos: 'ds', vdd: 'p', gnd: 'p' };
+const NODE_PINS = { res: 'ab', cap: 'ab', ind: 'ab', diode: 'ak', nmos: 'ds', pmos: 'ds', vdd: 'p', gnd: 'p' };
 const isNode = (it, pin) => !!it && (NODE_PINS[it.type] || '').includes(pin);
 const nodeKey = (key, ids) => { if (!key) return false; const i = key.indexOf('.'); return isNode(ids.get(key.slice(0, i)), key.slice(i + 1)); };
 
@@ -789,7 +793,7 @@ function stackShape(it) {
     txt('$\\times$' + String(it.stack).replace(/[_&%#]/g, '\\$&'), bx2 + 2 * D + 0.05, base.open && sideName ? by1 : by1 + 2 * D, 'sw')];
   return { prims, ports: base.ports, box: [bx1, by1, bx2 + 2 * D, by2 + 2 * D], W: base.W, H: base.H };
 }
-const NAMED = new Set(['in', 'out', 'pad', 'block', 'res', 'cap', 'ind']);   // parts labelled with their own name by default
+const NAMED = new Set(['in', 'out', 'pad', 'block', 'res', 'cap', 'ind', 'diode']);   // parts labelled with their own name by default
 const labelOf = it => it.label != null ? it.label : NAMED.has(it.type) ? it.id : SH[it.type].def;
 
 /* =====================================================================
@@ -1507,11 +1511,12 @@ function computeRoutes(model) {
   for (const g of spines.values()) {
     if (g.length < 2) continue;
     const P = g[0].ends[0], boxes = g.map(w => absBox(model.ids.get(w.ends[1].id)));
-    // Driver already level with or beyond the taps (above every top-port load, below every
-    // bottom one): run straight across at its own height and drop in, no spine and no jog.
+    // Driver already level with or beyond the taps (above each top-port load, below each
+    // bottom one, or between the two like a pad with a clamp to either rail): run straight
+    // across at its own height and drop in, no spine and no jog.
     // A row of component pins may also sit right on the wire, like capacitors under a rail.
     const gap = g.every(w => nodeKey(w.ends[1].key, model.ids)) ? 0 : 0.4;
-    if (g.every(w => w.opts.x == null && (w.ends[1].dir === 't' ? P.y >= Math.max(...boxes.map(b => b[3])) + gap - 1e-6 : P.y <= Math.min(...boxes.map(b => b[1])) - gap + 1e-6))) continue;
+    if (g.every((w, i) => w.opts.x == null && (w.ends[1].dir === 't' ? P.y >= boxes[i][3] + gap - 1e-6 : P.y <= boxes[i][1] - gap + 1e-6))) continue;
     const minL = Math.min(...boxes.map(b => b[0])), maxR = Math.max(...boxes.map(b => b[2]));
     const xo = g.map(w => w.opts.x).find(v => v != null);
     let sx;
@@ -3479,7 +3484,7 @@ const PAL = [
   ['Datapath', ['regfile', 'adder', 'alu', 'cmp', 'counter', 'decoder', 'tribuf']],
   ['Blocks', ['block', 'div']],
   ['Analog (minimal)', ['pll', 'ldo', 'dcdc', 'vdd', 'gnd']],
-  ['Components', ['res', 'cap', 'ind', 'nmos', 'pmos']],
+  ['Components', ['res', 'cap', 'ind', 'diode', 'nmos', 'pmos']],
   ['Arrays', ['regarr', 'muxarr', 'regstack', 'muxstack']],
   ['Chip I/O', ['in', 'out', 'pad']],
   ['Annotate', ['text', 'region', 'dot']],

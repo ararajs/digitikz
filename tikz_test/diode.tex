@@ -1,0 +1,109 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{digitikz}
+\begin{document}
+\begin{tikzpicture}
+  % parts
+  \pic (V0) at (3,2.25) {vdd};
+  \pic (G0) at (3,-2.25) {gnd};
+  \pic (P0) at (0,0) {pad={PAD}};
+  \begin{scope}[shift={(3,1)}, name prefix=D0-]  % diode D0 rot=90
+    \draw[dtz part] (-0.2,-0.16) -- (0,0.16) -- (0.2,-0.16) -- cycle;
+    \draw[dtz line] (0.2,0.16) -- (-0.2,0.16);
+    \draw[dtz line] (0,-0.5) -- (0,-0.16);
+    \draw[dtz line] (0,0.16) -- (0,0.5);
+    \node[dtz txt, anchor=west] at (0.26,0) {D\_up};
+    \coordinate (a) at (0,-0.5);
+    \coordinate (k) at (0,0.5);
+  \end{scope}
+  \begin{scope}[shift={(3,-1)}, name prefix=D1-]  % diode D1 rot=90
+    \draw[dtz part] (-0.2,-0.16) -- (0,0.16) -- (0.2,-0.16) -- cycle;
+    \draw[dtz line] (0.2,0.16) -- (-0.2,0.16);
+    \draw[dtz line] (0,-0.5) -- (0,-0.16);
+    \draw[dtz line] (0,0.16) -- (0,0.5);
+    \node[dtz txt, anchor=west] at (0.26,0) {D\_dn};
+    \coordinate (a) at (0,-0.5);
+    \coordinate (k) at (0,0.5);
+  \end{scope}
+  \pic (R0) at (5,0) {res={200}};
+  \pic (B0) at (7.5,0) {buf};
+  \pic (d) at (9.5,0) {outpin={din}};
+  \pic (sw) at (0,-5) {inpin={sw}};
+  \begin{scope}[shift={(2.5,-6)}, name prefix=D2-]  % diode D2 rot=90
+    \draw[dtz part, draw={rgb,255:red,220;green,38;blue,38}, fill={rgb,255:red,254;green,202;blue,202}] (-0.2,-0.16) -- (0,0.16) -- (0.2,-0.16) -- cycle;
+    \draw[dtz line, draw={rgb,255:red,220;green,38;blue,38}] (0.2,0.16) -- (-0.2,0.16);
+    \draw[dtz line, draw={rgb,255:red,220;green,38;blue,38}] (0,-0.5) -- (0,-0.16);
+    \draw[dtz line, draw={rgb,255:red,220;green,38;blue,38}] (0,0.16) -- (0,0.5);
+    \node[dtz txt, anchor=west] at (0.26,0) {D2};
+    \coordinate (a) at (0,-0.5);
+    \coordinate (k) at (0,0.5);
+  \end{scope}
+  \pic (L0) at (4.5,-5) {ind={1u}};
+  \begin{scope}[shift={(6.5,-6)}, name prefix=C0-]  % cap C0 rot=270
+    \draw[dtz line] (0,0.5) -- (0,0.06);
+    \draw[dtz line] (-0.22,0.06) -- (0.22,0.06);
+    \draw[dtz line] (-0.22,-0.06) -- (0.22,-0.06);
+    \draw[dtz line] (0,-0.06) -- (0,-0.5);
+    \node[dtz txt, anchor=west] at (0.28,0) {10u};
+    \coordinate (a) at (0,0.5);
+    \coordinate (b) at (0,-0.5);
+  \end{scope}
+  \pic (G1) at (2.5,-7.25) {gnd};
+  \pic (G2) at (6.5,-7.25) {gnd};
+  \pic (v) at (8.5,-5) {outpin={vout}};
+  \begin{scope}[shift={(11,-1)}, name prefix=D3-]  % diode D3
+    \draw[dtz part] (-0.32,0.4) -- (0.32,0) -- (-0.32,-0.4) -- cycle;
+    \draw[dtz line] (0.32,-0.4) -- (0.32,0.4);
+    \draw[dtz line] (-1,0) -- (-0.32,0);
+    \draw[dtz line] (0.32,0) -- (1,0);
+    \node[dtz txt, anchor=south] at (0,0.45) {big};
+    \coordinate (a) at (-1,0);
+    \coordinate (k) at (1,0);
+  \end{scope}
+  \begin{scope}[shift={(11,-3)}, name prefix=DS-]  % stack of 4 diode
+    \draw[dtz part] (-0.16,0.2) -- (0.16,0) -- (-0.16,-0.2) -- cycle;
+    \draw[dtz line] (0.16,-0.2) -- (0.16,0.2);
+    \draw[dtz line] (-0.5,0) -- (-0.16,0);
+    \draw[dtz line] (0.16,0) -- (0.5,0);
+    \node[dtz txt, anchor=south] at (0.12,0.49) {DS[3:0]};
+    \node[dtz txt, anchor=south west] at (0.79,0.04) {$\times$4};
+    \coordinate (a) at (-0.5,0);
+    \coordinate (k) at (0.5,0);
+  \end{scope}
+  \begin{scope}[shift={(11,-5)}, name prefix=D4-]  % diode D4 mirror
+    \draw[dtz part] (0.16,0.2) -- (-0.16,0) -- (0.16,-0.2) -- cycle;
+    \draw[dtz line] (-0.16,-0.2) -- (-0.16,0.2);
+    \draw[dtz line] (0.5,0) -- (0.16,0);
+    \draw[dtz line] (-0.16,0) -- (-0.5,0);
+    \node[dtz txt, anchor=south] at (0,0.25) {D4};
+    \coordinate (a) at (0.5,0);
+    \coordinate (k) at (-0.5,0);
+  \end{scope}
+  \begin{scope}[shift={(11,-6.5)}, name prefix=D5-]  % diode D5
+    \draw[dtz part] (-0.16,0.15) -- (0.16,0) -- (-0.16,-0.15) -- cycle;
+    \draw[dtz line] (0.16,-0.15) -- (0.16,0.15);
+    \draw[dtz line] (-0.5,0) -- (-0.16,0);
+    \draw[dtz line] (0.16,0) -- (0.5,0);
+    \node[dtz txt, anchor=south] at (0,0.2) {D5};
+    \coordinate (a) at (-0.5,0);
+    \coordinate (k) at (0.5,0);
+  \end{scope}
+  % wires
+  \draw[dtz wire] (D0-k) -- (V0-p);
+  \draw[dtz wire] (G0-p) -- (D1-a);
+  \draw[dtz wire] (P0-p) -| (D1-k);
+  \draw[dtz wire] (P0-p) -| (D0-a);
+  \draw[dtz wire] (P0-p) -- (R0-a);
+  \draw[dtz wire] (R0-b) -- (B0-a);
+  \draw[dtz wire] (B0-y) -- (d-p);
+  \fill[dtz dot] (9.5,0) -- (9.34,0.065) -- (9.34,-0.065) -- cycle;
+  \draw[dtz wire] (sw-p) -- (L0-a);
+  \draw[dtz wire] (sw-p) -| (D2-k);
+  \draw[dtz wire] (L0-b) -| (C0-a);
+  \draw[dtz wire] (L0-b) -- (v-p);
+  \draw[dtz wire] (D2-a) -- (G1-p);
+  \draw[dtz wire] (C0-b) -- (G2-p);
+  \fill[dtz dot] (3,0) circle[radius=1.4pt];
+  \fill[dtz dot] (2.5,-5) circle[radius=1.4pt];
+  \fill[dtz dot] (6.5,-5) circle[radius=1.4pt];
+\end{tikzpicture}
+\end{document}

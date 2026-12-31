@@ -461,6 +461,16 @@
     \coordinate (-b) at (0.5,0);
   }},
   pics/ind/.default={},
+  pics/diode/.style={code={
+    \draw[dtz part] (-0.16,0.2) -- (0.16,0) -- (-0.16,-0.2) -- cycle;
+    \draw[dtz line] (0.16,-0.2) -- (0.16,0.2);
+    \draw[dtz line] (-0.5,0) -- (-0.16,0);
+    \draw[dtz line] (0.16,0) -- (0.5,0);
+    \node[dtz txt, anchor=south] at (0,0.25) {#1};
+    \coordinate (-a) at (-0.5,0);
+    \coordinate (-k) at (0.5,0);
+  }},
+  pics/diode/.default={},
   pics/nmos/.style={code={
     \draw[dtz line] (-0.5,0) -- (-0.2,0);
     \draw[dtz line] (-0.2,-0.22) -- (-0.2,0.22);
