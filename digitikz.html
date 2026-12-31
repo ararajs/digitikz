@@ -1179,6 +1179,15 @@ function cleanPath(pts) {
   }
   return A;
 }
+// Take out bends where a path doubles straight back over itself: they draw as a nub sticking out.
+function noNubs(pts) {
+  let A = cleanPath(pts);
+  for (let i = 1; i < A.length - 1;) {
+    const u = [A[i][0] - A[i - 1][0], A[i][1] - A[i - 1][1]], v = [A[i + 1][0] - A[i][0], A[i + 1][1] - A[i][1]];
+    if (Math.abs(u[0] * v[1] - u[1] * v[0]) < 1e-9 && u[0] * v[0] + u[1] * v[1] < 0) { A.splice(i, 1); A = cleanPath(A); i = 1; } else i++;
+  }
+  return A;
+}
 // How far two paths from the same port run together.
 function sharedLen(A, B) {
   let t = 0;
@@ -1432,6 +1441,10 @@ function computeRoutes(model) {
       const r = seg(E[i - 1], E[i], w.opts.route, i === 1 ? w.fdx : null, E.length === 2 ? { ...w.opts, spine: w.spine } : {});
       if (E.length === 2 && r.trunk) trunk = { a: pts.length + r.trunk.i, axis: r.trunk.axis, spine: !!r.trunk.spine };
       pts.push(...r.pts); tk += r.tk;
+    }
+    if (E.length > 2) {
+      const P = noNubs(pts);
+      if (P.length > 1 && P.length < cleanPath(pts).length) { pts.splice(0, pts.length, ...P); tk = E[0].tikz + P.slice(1, -1).map(p => ` -- ${P2(p[0], p[1])}`).join('') + ` -- ${lastEnd(w).tikz}`; }
     }
     out.push({ w, pts, tk, trunk });
   }
@@ -2379,7 +2392,49 @@ function replaceSize(l, w, h) {
   if (!done) code = code.replace(/\s*$/, '') + ' ' + s;
   return code + com;
 }
-const setScale = (line, k) => patchLine(line, l => setPartOpts(l, os => [...os.filter(s => !/^scale\s*=/.test(s)), ...(k !== 1 ? [`scale=${fmt(k)}`] : [])]));
+/* ---------- wires shaped by hand follow their parts ----------
+   Bends stay where they were put, except the ones a moved pin needs: a bend level with the pin stays
+   level with it, and the pin keeps a short straight stub. carryStart() notes how things were before
+   the move; every step of a drag is worked out from that, so dragging back undoes it exactly. */
+function carryStart() {
+  const c = { lines: getLines(), wires: new Map() };
+  for (const r of routes.wires) {
+    const w = r.w; if (w.ends.length < 3 || w.fromRange || w.multiSrc || c.wires.has(w.line)) continue;
+    const n = lineWires(w.line).length, end = e => e.key ? { key: e.key, x: e.x, y: e.y, dir: e.dir } : null;
+    c.wires.set(w.line, { P: end(w.ends[0]), Q: n === 1 ? end(lastEnd(w)) : null, single: n === 1 });
+  }
+  return c;
+}
+// Bends B, in order from a pin that went from a to b.
+function followPin(B, a, b) {
+  const v = D2V[a.dir], ax = v[0] ? 0 : 1, o = 1 - ax, from = [a.x, a.y], to = [b.x, b.y], s = v[ax], eq = (p, q) => Math.abs(p - q) < 1e-6;
+  for (const p of B) { if (!eq(p[o], from[o])) break; p[o] = to[o]; }
+  const x0 = B[0][ax], room = x0 - from[ax];
+  if (room * s > 0.05 && (x0 - to[ax]) * s < GRID - 1e-6) { const x = to[ax] + s * Math.min(GRID, room * s); for (const p of B) { if (!eq(p[ax], x0)) break; p[ax] = x; } }
+}
+function carryWires(c, out, skip = new Set()) {
+  if (!c.wires.size) return out;
+  const { ids } = parse(out.join('\n')), now = e => { try { return resolveEnd({ ref: e.key }, ids); } catch (err) { return null; } };
+  for (const [line, { P, Q, single }] of c.wires) {
+    if (skip.has(line)) continue;
+    const p = P && now(P), q = Q && now(Q), moved = (a, b) => b && a.dir === b.dir && (Math.abs(a.x - b.x) > 1e-6 || Math.abs(a.y - b.y) > 1e-6);
+    if (!moved(P, p) && !moved(Q, q)) continue;
+    out[line] = editWire(c.lines[line], W => {
+      const n = W.chain.length, mid = W.chain.slice(1, -1).map(r => { const m = /^\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)$/.exec(r); return m ? [+m[1], +m[2]] : null; });
+      if (mid.some(m => !m)) return;
+      if (moved(P, p)) followPin(mid, P, p);
+      if (moved(Q, q)) followPin([...mid].reverse(), Q, q);
+      // Bends that no longer bend anything go.
+      const path = [p ? [p.x, p.y] : null, ...mid, single && q ? [q.x, q.y] : null].filter(Boolean), keep = noNubs(path).map(k => k.join());
+      const left = mid.filter(m => keep.includes(m.join()));
+      if (left.length || single) W.chain = [W.chain[0], ...left.map(m => P2(m[0], m[1])), W.chain[n - 1]];
+    });
+  }
+  return out;
+}
+// Change one part's line, bringing its hand-shaped wires along.
+function patchMove(c, line, fn) { const out = c.lines.slice(); out[line] = fn(c.lines[line]); setSrc(carryWires(c, out).join('\n'), { commit: false }); }
+const setScale = (line, k, c = carryStart()) => patchMove(c, line, l => setPartOpts(l, os => [...os.filter(s => !/^scale\s*=/.test(s)), ...(k !== 1 ? [`scale=${fmt(k)}`] : [])]));
 // Drop a block's size so it grows to fit its name and ports again.
 function removeSize(l) {
   let [code, com] = codeAndComment(l);
@@ -2560,7 +2615,7 @@ function linesInBox(b) {
 // Everything a drag needs, taken once at its start, so each step is worked out from the original.
 function groupStart() {
   const wires = groupWires();
-  return { lines: getLines(), items: [...group].map(itemAt).filter(i => i && i.kind !== 'wire'), wires, box: groupBox(),
+  return { carry: carryStart(), lines: getLines(), items: [...group].map(itemAt).filter(i => i && i.kind !== 'wire'), wires, box: groupBox(),
            ends: new Map(wires.map(l => [l, wirePorts(l).map(e => ({ key: e.key, x: e.x, y: e.y }))])) };
 }
 // Place the group: every position goes through fx / fy; sx, sy scale blocks, regions and array spacing.
@@ -2606,7 +2661,7 @@ function groupApply(g, fx, fy, sx = 1, sy = 1) {
       W.opts = W.opts.map(o => { const m = /^([xy])\s*=\s*(-?[\d.]+)$/.exec(o); return m ? `${m[1]}=${fmt((m[1] === 'x' ? fx : fy)(+m[2]))}` : o; });
     });
   }
-  const s = out.join('\n'); if (s !== src) setSrc(s, { commit: false });
+  const s = carryWires(g.carry, out, new Set(g.wires)).join('\n'); if (s !== src) setSrc(s, { commit: false });
 }
 // Pairs of the group's parts that overlap: a resize stops before it adds one.
 function groupClashes() {
@@ -2847,7 +2902,7 @@ cv.addEventListener('mousedown', ev => {
   if (ev.target.closest('[data-resize]')) {
     // Top-left corner stays put; the bottom-right corner follows the mouse.
     const it = itemAt(selLine), b = shapeOf(it);
-    drag = { mode: 'resize', line: it.line, left: it.x - b.W / 2, top: it.y + b.H / 2, min: minBlock(it), moved: false };
+    drag = { mode: 'resize', c: carryStart(), line: it.line, left: it.x - b.W / 2, top: it.y + b.H / 2, min: minBlock(it), moved: false };
     ev.preventDefault(); return;
   }
   if (ev.target.closest('[data-iosize]')) {
@@ -2857,14 +2912,14 @@ cv.addEventListener('mousedown', ev => {
   }
   if (ev.target.closest('[data-scale]')) {
     const it = itemAt(selLine);
-    drag = { mode: 'scale', line: it.line, x0: w.x, y0: w.y, k: it.scale || 1, moved: false };
+    drag = { mode: 'scale', c: carryStart(), line: it.line, x0: w.x, y0: w.y, k: it.scale || 1, moved: false };
     ev.preventDefault(); return;
   }
   const port = ev.target.closest('[data-port]');
   if (port) { drag = { mode: 'wire', from: port.dataset.port, x0: +port.getAttribute('cx'), y0: +port.getAttribute('cy') }; ev.preventDefault(); return; }
   if (over) {
     const it = over.it; selLine = it.line; renderSVG(); renderHL();
-    if (it.kind === 'part' || it.kind === 'text' || it.kind === 'dot') drag = { mode: 'move', it, ox: w.x - it.x, oy: w.y - it.y, line: it.line, moved: false };
+    if (it.kind === 'part' || it.kind === 'text' || it.kind === 'dot') drag = { mode: 'move', c: carryStart(), it, ox: w.x - it.x, oy: w.y - it.y, line: it.line, moved: false };
     else if (it.kind === 'region') drag = { mode: 'region', it, ox: w.x - it.x1, oy: w.y - it.y1, line: it.line, moved: false };
     ev.preventDefault(); return;
   }
@@ -2913,7 +2968,7 @@ window.addEventListener('mousemove', ev => {
   if (drag.mode === 'move' || drag.mode === 'region') {
     const nx = snap(w.x - drag.ox), ny = snap(w.y - drag.oy), it = itemAt(drag.line);
     if (!it) return;
-    if (drag.mode === 'move' && (nx !== it.x || ny !== it.y)) { drag.moved = true; patchLine(drag.line, l => replaceCoords(l, [[nx, ny]])); }
+    if (drag.mode === 'move' && (nx !== it.x || ny !== it.y)) { drag.moved = true; patchMove(drag.c, drag.line, l => replaceCoords(l, [[nx, ny]])); }
     if (drag.mode === 'region' && (nx !== it.x1 || ny !== it.y1)) { drag.moved = true; patchLine(drag.line, l => replaceCoords(l, [[nx, ny], [nx + it.x2 - it.x1, ny + it.y2 - it.y1]])); }
     return;
   }
@@ -2938,7 +2993,7 @@ window.addEventListener('mousemove', ev => {
     const it = itemAt(drag.line), b = shapeOf(it);
     if (W !== b.W || H !== b.H) {
       drag.moved = true;
-      patchLine(drag.line, l => replaceSize(replaceCoords(l, [[drag.left + W / 2, drag.top - H / 2]]), W, H));
+      patchMove(drag.c, drag.line, l => replaceSize(replaceCoords(l, [[drag.left + W / 2, drag.top - H / 2]]), W, H));
     }
     $('#status').textContent = `size ${fmt(W)}x${fmt(H)}`;
     return;
@@ -2957,7 +3012,7 @@ window.addEventListener('mousemove', ev => {
     const it = itemAt(drag.line); if (!it) return;
     const c = scaleCorner(it.type), d = turned(it, [w.x - drag.x0, w.y - drag.y0], true);
     const k = Math.min(SCALE_MAX, Math.max(minScale(it.type), Math.round((drag.k + (d[0] * c[0] + d[1] * c[1]) / (c[0] * c[0] + c[1] * c[1])) * 4) / 4));
-    if (k !== (it.scale || 1)) { drag.moved = true; setScale(drag.line, k); }
+    if (k !== (it.scale || 1)) { drag.moved = true; setScale(drag.line, k, drag.c); }
     $('#status').textContent = `size ${fmt(k * 100)}%`;
     return;
   }
@@ -3094,7 +3149,7 @@ window.addEventListener('keydown', ev => {
     const it = itemAt(selLine); if (!it || it.kind === 'wire') return; ev.preventDefault();
     const dx = ev.key === 'ArrowLeft' ? -GRID : ev.key === 'ArrowRight' ? GRID : 0, dy = ev.key === 'ArrowUp' ? GRID : ev.key === 'ArrowDown' ? -GRID : 0;
     if (it.kind === 'region') patchLine(it.line, l => replaceCoords(l, [[it.x1 + dx, it.y1 + dy], [it.x2 + dx, it.y2 + dy]]));
-    else patchLine(it.line, l => replaceCoords(l, [[it.x + dx, it.y + dy]]));
+    else patchMove(carryStart(), it.line, l => replaceCoords(l, [[it.x + dx, it.y + dy]]));
     clearTimeout(commitT); commitT = setTimeout(commitNow, 500);
   } else if (ev.key === 'Escape') { group.clear(); selLine = -1; renderSVG(); renderHL(); }
 });
