@@ -60,6 +60,10 @@ There are also a few basic components (resistor, capacitor, inductor, NMOS and P
 
 To move or resize several things together, drag a box around them on the canvas.
 
+You can keep several diagrams open as tabs along the bottom, each with its own name. Save or export just the one you're on, or all of them at once: every tab goes into a single `.dtz` file, the SVGs come in a zip, and the LaTeX file gets one page per tab.
+
+The text is set in Latin Modern, LaTeX's own font. If you'd rather have something else, the **Font** list also has a sans and a mono version, and free lookalikes of Times, Helvetica and Palatino. The canvas, the SVG and the compiled TikZ all use the one you pick.
+
 ## Getting started
 
 Open `digitikz.html` in any browser. There's nothing to install, and your diagrams never leave your computer.
@@ -76,4 +80,4 @@ The editor has a built-in stress test for very large blocks and buses. Add `#str
 
 [MIT](LICENSE). Copyright (c) 2026 Aravind Raj Swaminathan (ararajs).
 
-The Latin Modern Roman fonts embedded in `digitikz.html` are from the GUST e-foundry and stay under the GUST Font License.
+The Latin Modern and TeX Gyre fonts embedded in `digitikz.html` are from the GUST e-foundry and stay under the GUST Font License.

@@ -1,0 +1,513 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usetikzlibrary{calc,backgrounds}
+\colorlet{dtzfg}{black}
+\colorlet{dtzbg}{white}
+\colorlet{dtzmute}{gray}
+\tikzset{
+  dtz part/.style   = {line width=0.7pt, draw=dtzfg, fill=dtzbg, line join=round},
+  dtz line/.style   = {line width=0.7pt, draw=dtzfg, line join=round, line cap=round},
+  dtz wire/.style   = {line width=0.5pt, draw=dtzfg, line join=round},
+  dtz bus/.style    = {line width=1.3pt, draw=dtzfg, line join=round},
+  dtz region/.style = {densely dashed, rounded corners=3pt, line width=0.5pt, draw=dtzmute},
+  dtz txt/.style    = {font=\scriptsize, inner sep=1pt, text=dtzfg},
+  dtz lbl/.style    = {font=\small, inner sep=1pt, text=dtzfg},
+  dtz note/.style   = {font=\small, text=dtzfg},
+  dtz dot/.style    = {fill=dtzfg},
+  dtz dark/.style   = {/utils/exec={\colorlet{dtzfg}{black!10}\colorlet{dtzbg}{black!88}\colorlet{dtzmute}{black!45}},
+                       background rectangle/.style={fill=black!88}, show background rectangle},
+}
+\tikzset{
+  pics/dff/.style={code={
+    \draw[dtz part] (-0.75,-1) -- (0.75,-1) -- (0.75,1) -- (-0.75,1) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.62,0.5) {D};
+    \node[dtz txt, anchor=east] at (0.62,0.5) {Q};
+    \draw[dtz line] (-0.75,-0.35) -- (-0.55,-0.5) -- (-0.75,-0.65);
+    \node[dtz lbl, anchor=south] at (0,1.05) {#1};
+    \coordinate (-d) at (-0.75,0.5);
+    \coordinate (-clk) at (-0.75,-0.5);
+    \coordinate (-q) at (0.75,0.5);
+  }},
+  pics/dff/.default={},
+  pics/mux4/.style={code={
+    \draw[dtz part] (-0.5,1.5) -- (0.5,1) -- (0.5,-1) -- (-0.5,-1.5) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.4,0.75) {0};
+    \node[dtz txt, anchor=west] at (-0.4,0.25) {1};
+    \node[dtz txt, anchor=west] at (-0.4,-0.25) {2};
+    \node[dtz txt, anchor=west] at (-0.4,-0.75) {3};
+    \node[dtz lbl, anchor=south] at (0,1.55) {#1};
+    \coordinate (-in0) at (-0.5,0.75);
+    \coordinate (-in1) at (-0.5,0.25);
+    \coordinate (-in2) at (-0.5,-0.25);
+    \coordinate (-in3) at (-0.5,-0.75);
+    \coordinate (-y) at (0.5,0);
+    \coordinate (-sel) at (0,-1.25);
+  }},
+  pics/mux4/.default={},
+  pics/icg/.style={code={
+    \draw[dtz part] (-0.75,-0.75) -- (0.75,-0.75) -- (0.75,0.75) -- (-0.75,0.75) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.62,0.25) {EN};
+    \draw[dtz line] (-0.75,-0.1) -- (-0.55,-0.25) -- (-0.75,-0.4);
+    \node[dtz txt] at (0.15,-0.5) {ICG};
+    \node[dtz lbl, anchor=south] at (0,0.8) {#1};
+    \coordinate (-en) at (-0.75,0.25);
+    \coordinate (-clk) at (-0.75,-0.25);
+    \coordinate (-gclk) at (0.75,0);
+  }},
+  pics/icg/.default={},
+  pics/pll/.style={code={
+    \draw[dtz line] (-0.75,0) -- (-0.6,0);
+    \draw[dtz line] (0.6,0) -- (0.75,0);
+    \draw[dtz part] (0,0) circle[radius=0.6];
+    \draw[dtz line] (-0.36,-0.08) .. controls (-0.36,0.18) and (-0.12,0.18) .. (-0.12,-0.08) .. controls (-0.12,0.18) and (0.12,0.18) .. (0.12,-0.08) .. controls (0.12,0.18) and (0.36,0.18) .. (0.36,-0.08);
+    \node[dtz txt, anchor=north] at (0,-0.65) {#1};
+    \coordinate (-ref) at (-0.75,0);
+    \coordinate (-out) at (0.75,0);
+  }},
+  pics/pll/.default={PLL},
+  pics/sync/.style={code={
+    \draw[dtz part] (-0.75,-0.75) -- (0.75,-0.75) -- (0.75,0.75) -- (-0.75,0.75) -- cycle;
+    \draw[dtz line] (-0.75,0.25) -- (-0.45,0.25);
+    \draw[dtz part] (-0.45,-0.2) -- (-0.1,-0.2) -- (-0.1,0.4) -- (-0.45,0.4) -- cycle;
+    \draw[dtz line] (-0.1,0.25) -- (0.1,0.25);
+    \draw[dtz part] (0.1,-0.2) -- (0.45,-0.2) -- (0.45,0.4) -- (0.1,0.4) -- cycle;
+    \draw[dtz line] (0.45,0.25) -- (0.75,0.25);
+    \draw[dtz line] (-0.75,-0.35) -- (-0.55,-0.5) -- (-0.75,-0.65);
+    \node[dtz lbl, anchor=south] at (0,0.8) {#1};
+    \coordinate (-d) at (-0.75,0.25);
+    \coordinate (-clk) at (-0.75,-0.5);
+    \coordinate (-q) at (0.75,0.25);
+  }},
+  pics/sync/.default={},
+  pics/regfile/.style={code={
+    \draw[dtz part] (-1.25,-1.25) -- (1.25,-1.25) -- (1.25,1.25) -- (-1.25,1.25) -- cycle;
+    \draw[dtz part] (-0.25,-0.6) -- (0.35,-0.6) -- (0.35,0.6) -- (-0.25,0.6) -- cycle;
+    \draw[dtz line] (-0.25,0.3) -- (0.35,0.3);
+    \draw[dtz line] (-0.25,0) -- (0.35,0);
+    \draw[dtz line] (-0.25,-0.3) -- (0.35,-0.3);
+    \node[dtz txt, anchor=west] at (-1.15,0.75) {WA};
+    \node[dtz txt, anchor=west] at (-1.15,0.25) {WD};
+    \node[dtz txt, anchor=west] at (-1.15,-0.25) {WE};
+    \node[dtz txt, anchor=west] at (-1.15,-0.75) {RA};
+    \node[dtz txt, anchor=east] at (1.15,0) {RD};
+    \draw[dtz line] (-0.15,-1.25) -- (0,-1.05) -- (0.15,-1.25);
+    \node[dtz lbl, anchor=south] at (0,1.3) {#1};
+    \coordinate (-wa) at (-1.25,0.75);
+    \coordinate (-wd) at (-1.25,0.25);
+    \coordinate (-we) at (-1.25,-0.25);
+    \coordinate (-ra) at (-1.25,-0.75);
+    \coordinate (-rd) at (1.25,0);
+    \coordinate (-clk) at (0,-1.25);
+  }},
+  pics/regfile/.default={},
+  pics/alu/.style={code={
+    \draw[dtz part] (-0.6,1.25) -- (0.6,0.5) -- (0.6,-0.5) -- (-0.6,-1.25) -- (-0.6,-0.35) -- (-0.35,0) -- (-0.6,0.35) -- cycle;
+    \node[dtz txt] at (0.15,0) {ALU};
+    \node[dtz lbl, anchor=south] at (0,1.3) {#1};
+    \coordinate (-a) at (-0.6,0.75);
+    \coordinate (-b) at (-0.6,-0.75);
+    \coordinate (-y) at (0.6,0);
+    \coordinate (-op) at (0,-0.875);
+  }},
+  pics/alu/.default={},
+  pics/counter/.style={code={
+    \draw[dtz part] (-0.75,-1) -- (0.75,-1) -- (0.75,1) -- (-0.75,1) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.62,0.5) {EN};
+    \node[dtz txt, anchor=east] at (0.62,0.5) {Q};
+    \node[dtz txt] at (0.1,-0.05) {CNT};
+    \node[dtz txt, anchor=south] at (0,-0.9) {R};
+    \draw[dtz line] (-0.75,-0.35) -- (-0.55,-0.5) -- (-0.75,-0.65);
+    \node[dtz lbl, anchor=south] at (0,1.05) {#1};
+    \coordinate (-en) at (-0.75,0.5);
+    \coordinate (-clk) at (-0.75,-0.5);
+    \coordinate (-q) at (0.75,0.5);
+    \coordinate (-rst) at (0,-1);
+  }},
+  pics/counter/.default={},
+  pics/fifo/.style={code={
+    \draw[dtz part] (-0.75,-1) -- (0.75,-1) -- (0.75,1) -- (-0.75,1) -- cycle;
+    \draw[dtz part] (-0.3,-0.35) -- (0.3,-0.35) -- (0.3,0.35) -- (-0.3,0.35) -- cycle;
+    \draw[dtz line] (-0.1,-0.35) -- (-0.1,0.35);
+    \draw[dtz line] (0.1,-0.35) -- (0.1,0.35);
+    \draw[dtz line] (-0.75,-0.35) -- (-0.55,-0.5) -- (-0.75,-0.65);
+    \draw[dtz line] (0.75,-0.35) -- (0.55,-0.5) -- (0.75,-0.65);
+    \node[dtz lbl, anchor=south] at (0,1.05) {#1};
+    \coordinate (-din) at (-0.75,0.5);
+    \coordinate (-wclk) at (-0.75,-0.5);
+    \coordinate (-dout) at (0.75,0.5);
+    \coordinate (-rclk) at (0.75,-0.5);
+  }},
+  pics/fifo/.default={},
+  pics/dcdc/.style={code={
+    \draw[dtz part] (-0.75,-0.5) -- (0.75,-0.5) -- (0.75,0.5) -- (-0.75,0.5) -- cycle;
+    \draw[dtz line] (-0.36,0.05) .. controls (-0.36,0.31) and (-0.12,0.31) .. (-0.12,0.05) .. controls (-0.12,0.31) and (0.12,0.31) .. (0.12,0.05) .. controls (0.12,0.31) and (0.36,0.31) .. (0.36,0.05);
+    \node[dtz txt] at (0,-0.22) {DC/DC};
+    \draw[dtz line] (0,0.5) -- (0,0.8);
+    \draw[dtz line] (-0.2,0.8) -- (0.2,0.8);
+    \draw[dtz line] (0,-0.5) -- (0,-0.75);
+    \draw[dtz line] (-0.2,-0.75) -- (0.2,-0.75);
+    \draw[dtz line] (-0.12,-0.82) -- (0.12,-0.82);
+    \draw[dtz line] (-0.05,-0.89) -- (0.05,-0.89);
+    \node[dtz txt, anchor=south west] at (0.8,0.55) {#1};
+    \coordinate (-vin) at (0,0.8);
+    \coordinate (-en) at (-0.75,0);
+    \coordinate (-vout) at (0.75,0);
+  }},
+  pics/dcdc/.default={},
+  pics/ldo/.style={code={
+    \draw[dtz part] (-0.6,-0.5) -- (0.6,-0.5) -- (0.6,0.5) -- (-0.6,0.5) -- cycle;
+    \node[dtz lbl] at (0,0) {LDO};
+    \draw[dtz line] (0,0.5) -- (0,0.8);
+    \draw[dtz line] (-0.2,0.8) -- (0.2,0.8);
+    \draw[dtz line] (0,-0.5) -- (0,-0.75);
+    \draw[dtz line] (-0.2,-0.75) -- (0.2,-0.75);
+    \draw[dtz line] (-0.12,-0.82) -- (0.12,-0.82);
+    \draw[dtz line] (-0.05,-0.89) -- (0.05,-0.89);
+    \node[dtz txt, anchor=south west] at (0.65,0.55) {#1};
+    \coordinate (-vin) at (0,0.8);
+    \coordinate (-en) at (-0.6,0);
+    \coordinate (-vout) at (0.6,0);
+  }},
+  pics/ldo/.default={},
+}
+\begin{document}
+% Latin Modern
+\begin{tikzpicture}
+  % regions
+  \draw[dtz region] (-3,-3) rectangle (12,3);
+  \node[dtz txt, anchor=north west, text=dtzmute] at (-2.95,2.95) {aon domain, gated};
+  % parts
+  \begin{scope}[shift={(0,0)}, name prefix=U0-]  % block U0
+    \draw[dtz part] (-3.5,-1) -- (3.5,-1) -- (3.5,1) -- (-3.5,1) -- cycle;
+    \node[dtz txt, anchor=west] at (-3.4,0.5) {a};
+    \node[dtz txt, anchor=west] at (-3.4,0) {wdata};
+    \draw[dtz line] (-3.5,-0.35) -- (-3.3,-0.5) -- (-3.5,-0.65);
+    \node[dtz txt, anchor=west] at (-3.23,-0.5) {clk};
+    \node[dtz txt, anchor=east] at (3.4,0.25) {y};
+    \node[dtz txt, anchor=east] at (3.4,-0.25) {rdata};
+    \node[dtz txt, anchor=east, rotate=90] at (-0.25,0.92) {cfg\_a};
+    \node[dtz txt, anchor=east, rotate=90] at (0.25,0.92) {cfg\_b};
+    \node[dtz txt, anchor=south] at (0,-0.92) {vdd};
+    \node[dtz lbl] at (0,0) {Block name: Quick\_jazz [31:0]};
+    \coordinate (a) at (-3.5,0.5);
+    \coordinate (wdata) at (-3.5,0);
+    \coordinate (clk) at (-3.5,-0.5);
+    \coordinate (y) at (3.5,0.25);
+    \coordinate (rdata) at (3.5,-0.25);
+    \coordinate (cfg_a) at (-0.25,1);
+    \coordinate (cfg_b) at (0.25,1);
+    \coordinate (vdd) at (0,-1);
+  \end{scope}
+  \pic (F) at (8,0) {dff={q\_reg[7:0]}};
+  \pic (M) at (11,0) {mux4};
+  \begin{scope}[shift={(15,0)}, name prefix=S-]  % block S
+    \draw[dtz part] (-1,-0.75) -- (1,-0.75) -- (1,0.75) -- (-1,0.75) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.9,0) {a};
+    \node[dtz txt, anchor=east] at (0.9,0) {y};
+    \node[dtz lbl, font=\tiny] at (0,0) {Small name};
+    \coordinate (a) at (-1,0);
+    \coordinate (y) at (1,0);
+  \end{scope}
+  \pic (G) at (0,-7) {icg};
+  \pic (P) at (3,-7) {pll};
+  \pic (Y) at (6,-7) {sync};
+  \pic (R) at (9,-7) {regfile};
+  \pic (A) at (13,-7) {alu};
+  \pic (C) at (16,-7) {counter};
+  \pic (Q) at (19,-7) {fifo};
+  \pic (D) at (19,0) {dcdc};
+  \pic (L) at (19,3) {ldo};
+  % wires
+  \draw[dtz bus, shorten >=0.154cm] (U0-y) -- ++(2,0) |- (F-d);
+  \fill[dtz dot] (7.25,0.5) -- (7.03,0.6) -- (7.03,0.4) -- cycle;
+  \draw[dtz wire] (3.995,0.13) -- ++(0.16,0.24);
+  \node[dtz txt, anchor=south] at (4.155,0.37) {DATA\_W};
+  \node[dtz txt, anchor=south] at (6.375,0.54) {next\_state\_q};
+  \node[dtz note] at (4,-4) {The quick brown fox (jumps) over 0123456789 + a\textless{}b\textgreater{}c \textbar{} d/e};
+  \node[dtz note] at (4,-4.75) {ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz};
+\end{tikzpicture}
+
+% Latin Modern Sans
+% Font: Latin Modern Sans, from the LaTeX package lm (it only has to be installed)
+\begin{tikzpicture}[execute at begin picture={\fontencoding{OT1}\fontfamily{lmss}\selectfont\frenchspacing}]
+  % regions
+  \draw[dtz region] (-3,-3) rectangle (12,3);
+  \node[dtz txt, anchor=north west, text=dtzmute] at (-2.95,2.95) {aon domain, gated};
+  % parts
+  \begin{scope}[shift={(0,0)}, name prefix=U0-]  % block U0
+    \draw[dtz part] (-3.5,-1) -- (3.5,-1) -- (3.5,1) -- (-3.5,1) -- cycle;
+    \node[dtz txt, anchor=west] at (-3.4,0.5) {a};
+    \node[dtz txt, anchor=west] at (-3.4,0) {wdata};
+    \draw[dtz line] (-3.5,-0.35) -- (-3.3,-0.5) -- (-3.5,-0.65);
+    \node[dtz txt, anchor=west] at (-3.23,-0.5) {clk};
+    \node[dtz txt, anchor=east] at (3.4,0.25) {y};
+    \node[dtz txt, anchor=east] at (3.4,-0.25) {rdata};
+    \node[dtz txt, anchor=east, rotate=90] at (-0.25,0.92) {cfg\_a};
+    \node[dtz txt, anchor=east, rotate=90] at (0.25,0.92) {cfg\_b};
+    \node[dtz txt, anchor=south] at (0,-0.92) {vdd};
+    \node[dtz lbl] at (0,0) {Block name: Quick\_jazz [31:0]};
+    \coordinate (a) at (-3.5,0.5);
+    \coordinate (wdata) at (-3.5,0);
+    \coordinate (clk) at (-3.5,-0.5);
+    \coordinate (y) at (3.5,0.25);
+    \coordinate (rdata) at (3.5,-0.25);
+    \coordinate (cfg_a) at (-0.25,1);
+    \coordinate (cfg_b) at (0.25,1);
+    \coordinate (vdd) at (0,-1);
+  \end{scope}
+  \pic (F) at (8,0) {dff={q\_reg[7:0]}};
+  \pic (M) at (11,0) {mux4};
+  \begin{scope}[shift={(15,0)}, name prefix=S-]  % block S
+    \draw[dtz part] (-1,-0.75) -- (1,-0.75) -- (1,0.75) -- (-1,0.75) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.9,0) {a};
+    \node[dtz txt, anchor=east] at (0.9,0) {y};
+    \node[dtz txt] at (0,0) {Small name};
+    \coordinate (a) at (-1,0);
+    \coordinate (y) at (1,0);
+  \end{scope}
+  \pic (G) at (0,-7) {icg};
+  \pic (P) at (3,-7) {pll};
+  \pic (Y) at (6,-7) {sync};
+  \pic (R) at (9,-7) {regfile};
+  \pic (A) at (13,-7) {alu};
+  \pic (C) at (16,-7) {counter};
+  \pic (Q) at (19,-7) {fifo};
+  \pic (D) at (19,0) {dcdc};
+  \pic (L) at (19,3) {ldo};
+  % wires
+  \draw[dtz bus, shorten >=0.154cm] (U0-y) -- ++(2,0) |- (F-d);
+  \fill[dtz dot] (7.25,0.5) -- (7.03,0.6) -- (7.03,0.4) -- cycle;
+  \draw[dtz wire] (3.995,0.13) -- ++(0.16,0.24);
+  \node[dtz txt, anchor=south] at (4.155,0.37) {DATA\_W};
+  \node[dtz txt, anchor=south] at (6.375,0.54) {next\_state\_q};
+  \node[dtz note] at (4,-4) {The quick brown fox (jumps) over 0123456789 + a\textless{}b\textgreater{}c \textbar{} d/e};
+  \node[dtz note] at (4,-4.75) {ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz};
+\end{tikzpicture}
+
+% Latin Modern Mono
+% Font: Latin Modern Mono, from the LaTeX package lm (it only has to be installed)
+\begin{tikzpicture}[execute at begin picture={\fontencoding{OT1}\fontfamily{lmtt}\selectfont\frenchspacing}]
+  % regions
+  \draw[dtz region] (-3,-3) rectangle (12,3);
+  \node[dtz txt, anchor=north west, text=dtzmute] at (-2.95,2.95) {aon domain, gated};
+  % parts
+  \begin{scope}[shift={(0,0)}, name prefix=U0-]  % block U0
+    \draw[dtz part] (-3.5,-1) -- (3.5,-1) -- (3.5,1) -- (-3.5,1) -- cycle;
+    \node[dtz txt, anchor=west] at (-3.4,0.5) {a};
+    \node[dtz txt, anchor=west] at (-3.4,0) {wdata};
+    \draw[dtz line] (-3.5,-0.35) -- (-3.3,-0.5) -- (-3.5,-0.65);
+    \node[dtz txt, anchor=west] at (-3.23,-0.5) {clk};
+    \node[dtz txt, anchor=east] at (3.4,0.25) {y};
+    \node[dtz txt, anchor=east] at (3.4,-0.25) {rdata};
+    \node[dtz txt, anchor=east, rotate=90] at (-0.25,0.92) {cfg\_a};
+    \node[dtz txt, anchor=east, rotate=90] at (0.25,0.92) {cfg\_b};
+    \node[dtz txt, anchor=south] at (0,-0.92) {vdd};
+    \node[dtz lbl] at (0,0) {Block name: Quick\_jazz [31:0]};
+    \coordinate (a) at (-3.5,0.5);
+    \coordinate (wdata) at (-3.5,0);
+    \coordinate (clk) at (-3.5,-0.5);
+    \coordinate (y) at (3.5,0.25);
+    \coordinate (rdata) at (3.5,-0.25);
+    \coordinate (cfg_a) at (-0.25,1);
+    \coordinate (cfg_b) at (0.25,1);
+    \coordinate (vdd) at (0,-1);
+  \end{scope}
+  \pic (F) at (8,0) {dff={q\_reg[7:0]}};
+  \pic (M) at (11,0) {mux4};
+  \begin{scope}[shift={(15,0)}, name prefix=S-]  % block S
+    \draw[dtz part] (-1,-0.75) -- (1,-0.75) -- (1,0.75) -- (-1,0.75) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.9,0) {a};
+    \node[dtz txt, anchor=east] at (0.9,0) {y};
+    \node[dtz txt] at (0,0) {Small name};
+    \coordinate (a) at (-1,0);
+    \coordinate (y) at (1,0);
+  \end{scope}
+  \pic (G) at (0,-7) {icg};
+  \pic (P) at (3,-7) {pll};
+  \pic (Y) at (6,-7) {sync};
+  \pic (R) at (9,-7) {regfile};
+  \pic (A) at (13,-7) {alu};
+  \pic (C) at (16,-7) {counter};
+  \pic (Q) at (19,-7) {fifo};
+  \pic (D) at (19,0) {dcdc};
+  \pic (L) at (19,3) {ldo};
+  % wires
+  \draw[dtz bus, shorten >=0.154cm] (U0-y) -- ++(2,0) |- (F-d);
+  \fill[dtz dot] (7.25,0.5) -- (7.03,0.6) -- (7.03,0.4) -- cycle;
+  \draw[dtz wire] (3.995,0.13) -- ++(0.16,0.24);
+  \node[dtz txt, anchor=south] at (4.155,0.37) {DATA\_W};
+  \node[dtz txt, anchor=south] at (6.375,0.54) {next\_state\_q};
+  \node[dtz note] at (4,-4) {The quick brown fox (jumps) over 0123456789 + a\textless{}b\textgreater{}c \textbar{} d/e};
+  \node[dtz note] at (4,-4.75) {ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz};
+\end{tikzpicture}
+
+% Times
+% Font: Times, from the LaTeX package tex-gyre (it only has to be installed)
+\begin{tikzpicture}[execute at begin picture={\fontencoding{OT1}\fontfamily{qtm}\selectfont\frenchspacing}]
+  % regions
+  \draw[dtz region] (-3,-3) rectangle (12,3);
+  \node[dtz txt, anchor=north west, text=dtzmute] at (-2.95,2.95) {aon domain, gated};
+  % parts
+  \begin{scope}[shift={(0,0)}, name prefix=U0-]  % block U0
+    \draw[dtz part] (-3.5,-1) -- (3.5,-1) -- (3.5,1) -- (-3.5,1) -- cycle;
+    \node[dtz txt, anchor=west] at (-3.4,0.5) {a};
+    \node[dtz txt, anchor=west] at (-3.4,0) {wdata};
+    \draw[dtz line] (-3.5,-0.35) -- (-3.3,-0.5) -- (-3.5,-0.65);
+    \node[dtz txt, anchor=west] at (-3.23,-0.5) {clk};
+    \node[dtz txt, anchor=east] at (3.4,0.25) {y};
+    \node[dtz txt, anchor=east] at (3.4,-0.25) {rdata};
+    \node[dtz txt, anchor=east, rotate=90] at (-0.25,0.92) {cfg\_a};
+    \node[dtz txt, anchor=east, rotate=90] at (0.25,0.92) {cfg\_b};
+    \node[dtz txt, anchor=south] at (0,-0.92) {vdd};
+    \node[dtz lbl] at (0,0) {Block name: Quick\_jazz [31:0]};
+    \coordinate (a) at (-3.5,0.5);
+    \coordinate (wdata) at (-3.5,0);
+    \coordinate (clk) at (-3.5,-0.5);
+    \coordinate (y) at (3.5,0.25);
+    \coordinate (rdata) at (3.5,-0.25);
+    \coordinate (cfg_a) at (-0.25,1);
+    \coordinate (cfg_b) at (0.25,1);
+    \coordinate (vdd) at (0,-1);
+  \end{scope}
+  \pic (F) at (8,0) {dff={q\_reg[7:0]}};
+  \pic (M) at (11,0) {mux4};
+  \begin{scope}[shift={(15,0)}, name prefix=S-]  % block S
+    \draw[dtz part] (-1,-0.75) -- (1,-0.75) -- (1,0.75) -- (-1,0.75) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.9,0) {a};
+    \node[dtz txt, anchor=east] at (0.9,0) {y};
+    \node[dtz lbl, font=\footnotesize] at (0,0) {Small name};
+    \coordinate (a) at (-1,0);
+    \coordinate (y) at (1,0);
+  \end{scope}
+  \pic (G) at (0,-7) {icg};
+  \pic (P) at (3,-7) {pll};
+  \pic (Y) at (6,-7) {sync};
+  \pic (R) at (9,-7) {regfile};
+  \pic (A) at (13,-7) {alu};
+  \pic (C) at (16,-7) {counter};
+  \pic (Q) at (19,-7) {fifo};
+  \pic (D) at (19,0) {dcdc};
+  \pic (L) at (19,3) {ldo};
+  % wires
+  \draw[dtz bus, shorten >=0.154cm] (U0-y) -- ++(2,0) |- (F-d);
+  \fill[dtz dot] (7.25,0.5) -- (7.03,0.6) -- (7.03,0.4) -- cycle;
+  \draw[dtz wire] (3.995,0.13) -- ++(0.16,0.24);
+  \node[dtz txt, anchor=south] at (4.155,0.37) {DATA\_W};
+  \node[dtz txt, anchor=south] at (6.375,0.54) {next\_state\_q};
+  \node[dtz note] at (4,-4) {The quick brown fox (jumps) over 0123456789 + a\textless{}b\textgreater{}c \textbar{} d/e};
+  \node[dtz note] at (4,-4.75) {ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz};
+\end{tikzpicture}
+
+% Helvetica
+% Font: Helvetica, from the LaTeX package tex-gyre (it only has to be installed)
+\begin{tikzpicture}[execute at begin picture={\fontencoding{OT1}\fontfamily{qhv}\selectfont\frenchspacing}]
+  % regions
+  \draw[dtz region] (-3,-3) rectangle (12,3);
+  \node[dtz txt, anchor=north west, text=dtzmute] at (-2.95,2.95) {aon domain, gated};
+  % parts
+  \begin{scope}[shift={(0,0)}, name prefix=U0-]  % block U0
+    \draw[dtz part] (-3.5,-1) -- (3.5,-1) -- (3.5,1) -- (-3.5,1) -- cycle;
+    \node[dtz txt, anchor=west] at (-3.4,0.5) {a};
+    \node[dtz txt, anchor=west] at (-3.4,0) {wdata};
+    \draw[dtz line] (-3.5,-0.35) -- (-3.3,-0.5) -- (-3.5,-0.65);
+    \node[dtz txt, anchor=west] at (-3.23,-0.5) {clk};
+    \node[dtz txt, anchor=east] at (3.4,0.25) {y};
+    \node[dtz txt, anchor=east] at (3.4,-0.25) {rdata};
+    \node[dtz txt, anchor=east, rotate=90] at (-0.25,0.92) {cfg\_a};
+    \node[dtz txt, anchor=east, rotate=90] at (0.25,0.92) {cfg\_b};
+    \node[dtz txt, anchor=south] at (0,-0.92) {vdd};
+    \node[dtz lbl] at (0,0) {Block name: Quick\_jazz [31:0]};
+    \coordinate (a) at (-3.5,0.5);
+    \coordinate (wdata) at (-3.5,0);
+    \coordinate (clk) at (-3.5,-0.5);
+    \coordinate (y) at (3.5,0.25);
+    \coordinate (rdata) at (3.5,-0.25);
+    \coordinate (cfg_a) at (-0.25,1);
+    \coordinate (cfg_b) at (0.25,1);
+    \coordinate (vdd) at (0,-1);
+  \end{scope}
+  \pic (F) at (8,0) {dff={q\_reg[7:0]}};
+  \pic (M) at (11,0) {mux4};
+  \begin{scope}[shift={(15,0)}, name prefix=S-]  % block S
+    \draw[dtz part] (-1,-0.75) -- (1,-0.75) -- (1,0.75) -- (-1,0.75) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.9,0) {a};
+    \node[dtz txt, anchor=east] at (0.9,0) {y};
+    \node[dtz txt] at (0,0) {Small name};
+    \coordinate (a) at (-1,0);
+    \coordinate (y) at (1,0);
+  \end{scope}
+  \pic (G) at (0,-7) {icg};
+  \pic (P) at (3,-7) {pll};
+  \pic (Y) at (6,-7) {sync};
+  \pic (R) at (9,-7) {regfile};
+  \pic (A) at (13,-7) {alu};
+  \pic (C) at (16,-7) {counter};
+  \pic (Q) at (19,-7) {fifo};
+  \pic (D) at (19,0) {dcdc};
+  \pic (L) at (19,3) {ldo};
+  % wires
+  \draw[dtz bus, shorten >=0.154cm] (U0-y) -- ++(2,0) |- (F-d);
+  \fill[dtz dot] (7.25,0.5) -- (7.03,0.6) -- (7.03,0.4) -- cycle;
+  \draw[dtz wire] (3.995,0.13) -- ++(0.16,0.24);
+  \node[dtz txt, anchor=south] at (4.155,0.37) {DATA\_W};
+  \node[dtz txt, anchor=south] at (6.375,0.54) {next\_state\_q};
+  \node[dtz note] at (4,-4) {The quick brown fox (jumps) over 0123456789 + a\textless{}b\textgreater{}c \textbar{} d/e};
+  \node[dtz note] at (4,-4.75) {ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz};
+\end{tikzpicture}
+
+% Palatino
+% Font: Palatino, from the LaTeX package tex-gyre (it only has to be installed)
+\begin{tikzpicture}[execute at begin picture={\fontencoding{OT1}\fontfamily{qpl}\selectfont\frenchspacing}]
+  % regions
+  \draw[dtz region] (-3,-3) rectangle (12,3);
+  \node[dtz txt, anchor=north west, text=dtzmute] at (-2.95,2.95) {aon domain, gated};
+  % parts
+  \begin{scope}[shift={(0,0)}, name prefix=U0-]  % block U0
+    \draw[dtz part] (-3.5,-1) -- (3.5,-1) -- (3.5,1) -- (-3.5,1) -- cycle;
+    \node[dtz txt, anchor=west] at (-3.4,0.5) {a};
+    \node[dtz txt, anchor=west] at (-3.4,0) {wdata};
+    \draw[dtz line] (-3.5,-0.35) -- (-3.3,-0.5) -- (-3.5,-0.65);
+    \node[dtz txt, anchor=west] at (-3.23,-0.5) {clk};
+    \node[dtz txt, anchor=east] at (3.4,0.25) {y};
+    \node[dtz txt, anchor=east] at (3.4,-0.25) {rdata};
+    \node[dtz txt, anchor=east, rotate=90] at (-0.25,0.92) {cfg\_a};
+    \node[dtz txt, anchor=east, rotate=90] at (0.25,0.92) {cfg\_b};
+    \node[dtz txt, anchor=south] at (0,-0.92) {vdd};
+    \node[dtz lbl] at (0,0) {Block name: Quick\_jazz [31:0]};
+    \coordinate (a) at (-3.5,0.5);
+    \coordinate (wdata) at (-3.5,0);
+    \coordinate (clk) at (-3.5,-0.5);
+    \coordinate (y) at (3.5,0.25);
+    \coordinate (rdata) at (3.5,-0.25);
+    \coordinate (cfg_a) at (-0.25,1);
+    \coordinate (cfg_b) at (0.25,1);
+    \coordinate (vdd) at (0,-1);
+  \end{scope}
+  \pic (F) at (8,0) {dff={q\_reg[7:0]}};
+  \pic (M) at (11,0) {mux4};
+  \begin{scope}[shift={(15,0)}, name prefix=S-]  % block S
+    \draw[dtz part] (-1,-0.75) -- (1,-0.75) -- (1,0.75) -- (-1,0.75) -- cycle;
+    \node[dtz txt, anchor=west] at (-0.9,0) {a};
+    \node[dtz txt, anchor=east] at (0.9,0) {y};
+    \node[dtz txt] at (0,0) {Small name};
+    \coordinate (a) at (-1,0);
+    \coordinate (y) at (1,0);
+  \end{scope}
+  \pic (G) at (0,-7) {icg};
+  \pic (P) at (3,-7) {pll};
+  \pic (Y) at (6,-7) {sync};
+  \pic (R) at (9,-7) {regfile};
+  \pic (A) at (13,-7) {alu};
+  \pic (C) at (16,-7) {counter};
+  \pic (Q) at (19,-7) {fifo};
+  \pic (D) at (19,0) {dcdc};
+  \pic (L) at (19,3) {ldo};
+  % wires
+  \draw[dtz bus, shorten >=0.154cm] (U0-y) -- ++(2,0) |- (F-d);
+  \fill[dtz dot] (7.25,0.5) -- (7.03,0.6) -- (7.03,0.4) -- cycle;
+  \draw[dtz wire] (3.995,0.13) -- ++(0.16,0.24);
+  \node[dtz txt, anchor=south] at (4.155,0.37) {DATA\_W};
+  \node[dtz txt, anchor=south] at (6.375,0.54) {next\_state\_q};
+  \node[dtz note] at (4,-4) {The quick brown fox (jumps) over 0123456789 + a\textless{}b\textgreater{}c \textbar{} d/e};
+  \node[dtz note] at (4,-4.75) {ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz};
+\end{tikzpicture}
+\end{document}
