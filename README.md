@@ -1,26 +1,47 @@
+<div align="center">
+
+<img src="docs/logo.svg" width="84" alt="">
+
 # DigiTikZ
 
-Draw digital block diagrams in your browser and get clean TikZ you can drop straight into LaTeX.
+**Type it or drag it. Get a digital block diagram, and clean TikZ for your paper.**
+
+### [▶ Open the editor](https://ararajs.github.io/digitikz/)
+
+Runs in your browser, with nothing to install and no account
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/hero-dark.svg">
+  <img alt="Twelve lines of source being typed, and a register with an enable drawing itself next to them" src="docs/hero-light.svg">
+</picture>
+
+</div>
 
 > **Note:** It's 100% AI made, and it's for my own use case.
 
+Those twelve lines are the whole diagram. DigiTikZ knows what a flop, a mux or a synchronizer looks like, routes the wires around the parts, and puts the arrows and junction dots where they belong. If you'd rather not type, drag the parts onto the canvas and the text writes itself.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/editor-dark.png">
-  <img alt="The DigiTikZ editor with a small two-domain SoC" src="docs/editor-light.png">
+  <img alt="The DigiTikZ editor with a small two-domain SoC open and three more diagrams in tabs" src="docs/editor-light.png">
 </picture>
 
-You can drag parts around on the canvas or just type the diagram on the right, whichever is quicker at the time. The two stay in sync, and the TikZ underneath updates as you go.
+## Straight into LaTeX
 
-## What comes out
-
-This is the TikZ the editor exported for the diagram above, compiled with LaTeX. It's a small SoC with two power domains. A battery pad feeds a DC/DC converter for the CPU and SRAM, and an LDO for the always-on peripherals. The clock comes from a PLL with a bypass mux, reset goes through a synchronizer, and the address crosses into the always-on side through a level shifter. The source is [examples/soc_power_domains.dtz](examples/soc_power_domains.dtz), and the same figure works on a light or a dark page.
+Here's that same SoC after LaTeX compiled the exported TikZ. It has two power domains, a PLL with a bypass mux, a reset synchronizer and a level shifter, all from [one short file](examples/soc_power_domains.dtz).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/output-dark.svg">
-  <img alt="The exported TikZ, compiled" src="docs/output-light.svg">
+  <img alt="The exported TikZ, compiled with LaTeX" src="docs/output-light.svg">
 </picture>
 
-Bigger designs don't take much more typing. Here's a 4-bit mux and register slice with a shared select line and clock:
+## Draw one bit, get them all
+
+Arrays keep the typing short. This whole 4-bit mux and register slice is thirteen lines, and a wider one takes no more than that.
+
+<table>
+<tr>
+<td>
 
 ```
 array in   A x4 at (-1,3.5) "a{i}" [pitch=3]
@@ -39,11 +60,17 @@ wire clk -> R[*].clk
 wire R[*].q -> Q[*]
 ```
 
-<img alt="4-bit mux and register slice" src="docs/bit-slice.svg" width="420">
+</td>
+<td>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/bit-slice-dark.svg">
+  <img alt="A 4-bit mux and register slice" src="docs/bit-slice-light.svg" width="330">
+</picture>
+</td>
+</tr>
+</table>
 
-Wires get a small arrow at the input they drive, worked out from the ports. In-out connections like pads don't get one.
-
-A bus can split into single wires, and single wires can join into a bus. They only get bit numbers if you add them:
+Buses split into single wires and join back up in one line too, with bit numbers only if you ask for them:
 
 ```
 wire CPU.data -> FF0.d, FF1.d [bus=8, split]
@@ -51,26 +78,38 @@ wire FF0.q, FF1.q -> CPU.status [bus=2]
 wire CPU.data -> FF0.d<0>, FF1.d<1>, U2.nib<7:4> [bus=8]
 ```
 
-There are also a few basic components (resistor, capacitor, inductor, diode, NMOS and PMOS) for things like a supply filter. Lines can be made thicker, one wire at a time or for the whole diagram, and with **Jumpers** switched on, a wire hops over any other wire it crosses. Every part can be resized from its corner, from a resistor to a flop. This one is [examples/power_filter.dtz](examples/power_filter.dtz):
+## A little analog, when you need it
+
+There are resistors, capacitors, inductors, diodes and MOSFETs for the bits around the logic. This is [an interrupt pad](examples/irq_pad.dtz) with its clamp diodes:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/irq-pad-dark.svg">
+  <img alt="An interrupt pad with two clamp diodes, a series resistor, a buffer and a synchronizer" src="docs/irq-pad-light.svg" width="640">
+</picture>
+
+And this is [a supply filter and an inverter](examples/power_filter.dtz), with thicker supply lines and a wire that hops over the one it crosses:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/components-dark.svg">
-  <img alt="An LDO with an LC filter, and a CMOS inverter feeding a mux" src="docs/components-light.svg" width="620">
+  <img alt="An LDO with an LC filter, and a CMOS inverter feeding a mux" src="docs/components-light.svg" width="640">
 </picture>
 
-To move or resize several things together, drag a box around them on the canvas.
+## Pick your font
 
-You can keep several diagrams open as tabs along the bottom, each with its own name. Save or export just the one you're on, or all of them at once: every tab goes into a single `.dtz` file, the SVGs come in a zip, and the LaTeX file gets one page per tab.
+The default is Latin Modern, LaTeX's own font. There are five more, including free lookalikes of Times, Helvetica and Palatino, and the canvas, the SVG and the compiled TikZ all use the one you pick.
 
-The text is set in Latin Modern, LaTeX's own font. If you'd rather have something else, the **Font** list also has a sans and a mono version, and free lookalikes of Times, Helvetica and Palatino. The canvas, the SVG and the compiled TikZ all use the one you pick.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/fonts-dark.svg">
+  <img alt="The same block in all six fonts" src="docs/fonts-light.svg" width="640">
+</picture>
 
 ## Getting started
 
-Open `digitikz.html` in any browser. There's nothing to install, and your diagrams never leave your computer.
+[Open the editor](https://ararajs.github.io/digitikz/), or download `digitikz.html` and open that. The whole thing is one file, it works offline, and your diagrams never leave your computer.
 
-When it looks right, copy the Picture tab into your document and save the digitikz.sty tab next to your `.tex` file, then add `\usepackage{digitikz}`. If you just want a figure on its own, the Standalone tab compiles as it is.
+When the diagram looks right, copy the **Picture** tab into your document, save the **digitikz.sty** tab next to your `.tex` file and add `\usepackage{digitikz}`. If you just want a figure on its own, the **Standalone** tab compiles as it is, and **Export SVG** gives you a picture for anywhere else, light or dark.
 
-Everything else, like port ranges, arrays, colours, rotating parts and dark mode, is under Syntax & shortcuts in the editor.
+You can keep several diagrams open in tabs and save or export one of them or all of them. Everything else, like regions, colours, line thickness and shortcuts, is under **Syntax & shortcuts** in the editor.
 
 ## Testing
 

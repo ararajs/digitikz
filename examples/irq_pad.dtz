@@ -1,0 +1,18 @@
+% Input pad with ESD clamp diodes, a series resistor and a two-flop synchronizer
+pad   irq_n at (0,0) "IRQ_N"
+diode D_up  at (2,1.25) [rot=90, edge=#dc2626, fill=#fecaca]
+diode D_dn  at (2,-1.25) [rot=90, edge=#dc2626, fill=#fecaca]
+vdd   VDDIO at (2,2.5) "VDDIO"
+gnd   VSS   at (2,-2.5)
+res   R0    at (4,0) "200"
+buf   RX    at (6,0)
+sync  SYNC  at (8.75,-0.25) "irq_sync"
+in    clk   at (6,-2)
+out   irq   at (11,0) "irq"
+wire irq_n -> D_up.a, D_dn.k, R0.a
+wire D_up.k -> VDDIO
+wire D_dn.a -> VSS
+wire R0.b -> RX.a
+wire RX.y -> SYNC.d
+wire clk -> SYNC.clk
+wire SYNC.q -> irq
