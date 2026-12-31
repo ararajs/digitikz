@@ -1131,9 +1131,33 @@ function parse(src, piece) {
   for (const w of all) if (w.cut && !w.opts.split && w.ends) { const k = w.ends[w.ends.length - 1].key; if (k) { if (!into.has(k)) into.set(k, new Set()); into.get(k).add(w.ends[0].key || 'line' + w.line); } }
   for (const w of all) if (w.cut && w.ends) { const k = w.ends[w.ends.length - 1].key; w.join = !!(w.multiSrc || w.joinRange || w.opts.join) || (!w.opts.split && !!k && into.get(k).size > 1); }
   for (const w of all) if (w.kind === 'wire') w.lw = lw;
+  pointsOnPins(all, ids);
   joinNodes(all, ids);
   errors.sort((a, b) => a.line - b.line);
   return { items: all, errors, ids, arrays, arrows, jumps, lw, face };
+}
+// A wire point written as a plain coordinate may sit exactly on a pin: (-36.5,19) where a pad has its
+// pin. It looks connected, so it counts as connected: e.on lists the pins there. The path stays as
+// written. An output that another output's wire passes over is left out, so that short still shows.
+function pointsOnPins(all, ids) {
+  const at = (x, y) => x.toFixed(3) + ',' + y.toFixed(3), loose = all.filter(w => w.kind === 'wire' && w.ends && !w.bad && w.ends.some(e => !e.key));
+  if (!loose.length) return;
+  const pins = new Map();
+  for (const it of ids.values()) for (const [n, p] of Object.entries(shapeOf(it).ports)) { const k = at(it.x + p.x, it.y + p.y); if (!pins.has(k)) pins.set(k, []); pins.get(k).push({ key: it.id + '.' + n, id: it.id, dir: p.dir }); }
+  for (const w of loose) {
+    let out = w.ends.map(e => e.key).find(k => keyKind(k, ids) === 'o');
+    for (const e of w.ends) if (!e.key) {
+      const on = (pins.get(at(e.x, e.y)) || []).filter(p => { if (keyKind(p.key, ids) !== 'o') return true; out = out || p.key; return out === p.key; });
+      if (on.length) e.on = on;
+    }
+  }
+}
+// The ports a wire end is on, whether it names them or is a point placed on them.
+const endKeys = e => e.key ? [e.key] : (e.on || []).map(p => p.key);
+// Segment a-b leaves or reaches part it at one of those points, from the pin's open side.
+function meetsPin(w, it, a, b) {
+  const same = (p, e) => Math.abs(p[0] - e.x) < 1e-6 && Math.abs(p[1] - e.y) < 1e-6;
+  return w.ends.some(e => (e.on || []).some(p => p.id === it.id && [[a, b], [b, a]].some(([from, to]) => { const v = D2V[p.dir]; return v && same(from, e) && (to[0] - from[0]) * v[0] + (to[1] - from[1]) * v[1] > 1e-6; })));
 }
 // w.net: wires that are one net although they don't all start at the same port: they meet at a
 // component pin or a supply, or one ends on a port where another starts (or ends). A wire can be
@@ -1142,8 +1166,8 @@ function parse(src, piece) {
 function joinNodes(all, ids) {
   const at = new Map(), up = new Map(), root = w => { while (up.get(w) !== w) w = up.get(w); return w; };
   const ws = all.filter(w => { w.net = null; return w.kind === 'wire' && w.ends && !w.bad && !w.join; }), linked = new Set();
-  for (const w of ws) { up.set(w, w); for (const e of w.ends) if (e.key) { if (!at.has(e.key)) at.set(e.key, []); at.get(e.key).push(w); } }
-  const from = w => w.ends[0].key, join = (a, b) => { up.set(root(a), root(b)); if (from(a) !== from(b)) linked.add(a); };
+  for (const w of ws) { up.set(w, w); for (const k of new Set(w.ends.flatMap(endKeys))) { if (!at.has(k)) at.set(k, []); at.get(k).push(w); } }
+  const from = w => endKeys(w.ends[0])[0], join = (a, b) => { up.set(root(a), root(b)); if (from(a) !== from(b)) linked.add(a); };
   for (const [key, L] of at) if (L.length > 1) {
     const starts = L.filter(w => from(w) === key), ends = L.filter(w => from(w) !== key);
     const clash = !nodeKey(key, ids) && realDrivers(ends.map(from), ids, key).length > 1;
@@ -1152,7 +1176,7 @@ function joinNodes(all, ids) {
     else for (const w of ends) if (nodeKey(from(w), ids)) for (const v of ends) join(w, v);
   }
   const nets = new Map();
-  for (const w of ws) { const r = root(w); if (!nets.has(r)) nets.set(r, { keys: new Set(), shared: false }); const n = nets.get(r); w.net = n; for (const e of w.ends) if (e.key) { n.keys.add(e.key); if (linked.has(w) || nodeKey(e.key, ids)) n.shared = true; } }
+  for (const w of ws) { const r = root(w); if (!nets.has(r)) nets.set(r, { keys: new Set(), shared: false }); const n = nets.get(r); w.net = n; for (const k of w.ends.flatMap(endKeys)) { n.keys.add(k); if (linked.has(w) || nodeKey(k, ids)) n.shared = true; } }
   for (const w of ws) if (!w.net.shared) w.net = null;
 }
 const keyKind = (key, ids) => { if (!key) return null; const i = key.indexOf('.'), it = ids.get(key.slice(0, i)); return it ? portKind(it, key.slice(i + 1)) : null; };
@@ -1571,13 +1595,14 @@ function layered(parts, wires, partFn, wireFn, dotsFn, notes = [], noteFn = () =
 // First part a polyline runs through (or within CLEAR of), skipping the
 // segment that enters or leaves a part through its own port.
 function routeHit(w, pts, boxes) {
-  const E0 = w.ends[0], E1 = w.ends[w.ends.length - 1], ends = new Set(w.ends.map(e => e.id).filter(Boolean));
+  const E0 = w.ends[0], E1 = w.ends[w.ends.length - 1], ends = new Set(w.ends.flatMap(e => e.id || (e.on || []).map(p => p.id)));
   const outward = (E, from, to) => { const v = D2V[E.dir]; return v && ((to[0] - from[0]) * v[0] + (to[1] - from[1]) * v[1]) > 1e-6; };
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i];
     for (const { it, box } of boxes) {
       if (i === 1 && E0.id === it.id && outward(E0, a, b)) continue;
       if (i === pts.length - 1 && E1.id === it.id && outward(E1, b, a)) continue;
+      if (meetsPin(w, it, a, b)) continue;
       if (hits(a, b, box, ends.has(it.id) ? -0.02 : CLEAR - 1e-6) && !ridesPin(w, it, a, b, box)) return it;
     }
   }
@@ -1776,7 +1801,7 @@ function lint(model, routes) {
   const W = [], parts = model.items.filter(i => i.kind === 'part');
   const boxes = parts.map(it => ({ it, box: absBox(it), lb: labelBox(it) }));
   for (const r of routes.wires) {
-    const ends = new Set(r.w.ends.map(e => e.id).filter(Boolean)), seen = new Set();
+    const ends = new Set(r.w.ends.flatMap(e => e.id || (e.on || []).map(p => p.id))), seen = new Set();
     for (let i = 1; i < r.pts.length; i++) {
       const a = r.pts[i - 1], b = r.pts[i];
       for (const { it, box, lb } of boxes) {
@@ -1788,7 +1813,7 @@ function lint(model, routes) {
         const outward = (E, from, to) => { const v = D2V[E.dir]; return v && ((to[0] - from[0]) * v[0] + (to[1] - from[1]) * v[1]) > 1e-6; };
         if (i === 1 && E0.id === it.id && outward(E0, a, b)) continue;
         if (i === r.pts.length - 1 && E1.id === it.id && outward(E1, b, a)) continue;
-        if (ridesPin(r.w, it, a, b, box)) continue;
+        if (meetsPin(r.w, it, a, b) || ridesPin(r.w, it, a, b, box)) continue;
         if (hits(a, b, box, own ? -0.02 : CLEAR - 1e-6)) { seen.add(it.id); W.push({ line: r.w.line, msg: own ? `wire runs through ${it.id}: route it around (waypoint or route=)` : `wire passes ${hits(a, b, box, -0.02) ? 'through' : 'too close to'} ${it.id}: keep ≥${CLEAR} away` }); }
         else if (lb && hits(a, b, lb, -0.02)) { seen.add(it.id); W.push({ line: r.w.line, msg: `wire cuts through the label of ${it.id}` }); }
       }
